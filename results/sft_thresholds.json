@@ -1,0 +1,15 @@
+{
+  "escalate_to_manager": 0.05,
+  "record_customer_detail": 0.5,
+  "get_specific_date_slots": 0.25,
+  "mark_opportunity_lost": 0.7,
+  "snooze_contact": 0.65,
+  "book_appointment": 0.5,
+  "get_available_slots": 0.75,
+  "get_booked_slots": 0.5,
+  "dnd_opt_out": 0.5,
+  "note_for_staff": 0.5,
+  "update_appointment": 0.5,
+  "delete_appointment": 0.5,
+  "search_history": 0.5
+}

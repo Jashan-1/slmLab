@@ -1,0 +1,330 @@
+{
+  "tools": [
+    "escalate_to_manager",
+    "record_customer_detail",
+    "get_specific_date_slots",
+    "mark_opportunity_lost",
+    "snooze_contact",
+    "book_appointment",
+    "get_available_slots",
+    "get_booked_slots",
+    "dnd_opt_out",
+    "note_for_staff",
+    "update_appointment",
+    "delete_appointment",
+    "search_history"
+  ],
+  "history": [
+    {
+      "epoch": 1,
+      "val_loss": 0.23678891590404383,
+      "thresholds": {
+        "escalate_to_manager": {
+          "threshold": 0.98,
+          "tp": 7.0,
+          "false_yes": 0,
+          "missed_yes": 391.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.646,
+            1.0
+          ],
+          "recall": 0.017587939698492462
+        },
+        "record_customer_detail": {
+          "threshold": 0.98,
+          "tp": 7.0,
+          "false_yes": 0,
+          "missed_yes": 233.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.646,
+            1.0
+          ],
+          "recall": 0.029166666666666667
+        },
+        "get_specific_date_slots": {
+          "threshold": 0.97,
+          "tp": 6.0,
+          "false_yes": 0,
+          "missed_yes": 172.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.61,
+            1.0
+          ],
+          "recall": 0.033707865168539325
+        },
+        "mark_opportunity_lost": {
+          "threshold": 0.85,
+          "tp": 130.0,
+          "false_yes": 5,
+          "missed_yes": 6.0,
+          "precision": 0.9629629629629629,
+          "precision_ci95": [
+            0.916,
+            0.984
+          ],
+          "recall": 0.9558823529411765
+        },
+        "snooze_contact": {
+          "threshold": 0.97,
+          "tp": 57.0,
+          "false_yes": 2,
+          "missed_yes": 40.0,
+          "precision": 0.9661016949152542,
+          "precision_ci95": [
+            0.885,
+            0.991
+          ],
+          "recall": 0.5876288659793815
+        },
+        "book_appointment": {
+          "threshold": 0.96,
+          "tp": 5.0,
+          "false_yes": 0,
+          "missed_yes": 78.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.566,
+            1.0
+          ],
+          "recall": 0.060240963855421686
+        },
+        "get_available_slots": {
+          "threshold": 0.75,
+          "tp": 4.0,
+          "false_yes": 0,
+          "missed_yes": 32.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.51,
+            1.0
+          ],
+          "recall": 0.1111111111111111
+        },
+        "get_booked_slots": null,
+        "dnd_opt_out": null,
+        "note_for_staff": null,
+        "update_appointment": null,
+        "delete_appointment": null,
+        "search_history": null
+      }
+    },
+    {
+      "epoch": 2,
+      "val_loss": 0.21935279468571253,
+      "thresholds": {
+        "escalate_to_manager": {
+          "threshold": 0.99,
+          "tp": 16.0,
+          "false_yes": 0,
+          "missed_yes": 382.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.806,
+            1.0
+          ],
+          "recall": 0.04020100502512563
+        },
+        "record_customer_detail": {
+          "threshold": 0.99,
+          "tp": 6.0,
+          "false_yes": 0,
+          "missed_yes": 234.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.61,
+            1.0
+          ],
+          "recall": 0.025
+        },
+        "get_specific_date_slots": {
+          "threshold": 0.99,
+          "tp": 2.0,
+          "false_yes": 0,
+          "missed_yes": 176.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.342,
+            1.0
+          ],
+          "recall": 0.011235955056179775
+        },
+        "mark_opportunity_lost": {
+          "threshold": 0.55,
+          "tp": 130.0,
+          "false_yes": 5,
+          "missed_yes": 6.0,
+          "precision": 0.9629629629629629,
+          "precision_ci95": [
+            0.916,
+            0.984
+          ],
+          "recall": 0.9558823529411765
+        },
+        "snooze_contact": {
+          "threshold": 0.94,
+          "tp": 64.0,
+          "false_yes": 3,
+          "missed_yes": 33.0,
+          "precision": 0.9552238805970149,
+          "precision_ci95": [
+            0.876,
+            0.985
+          ],
+          "recall": 0.6597938144329897
+        },
+        "book_appointment": {
+          "threshold": 0.99,
+          "tp": 5.0,
+          "false_yes": 0,
+          "missed_yes": 78.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.566,
+            1.0
+          ],
+          "recall": 0.060240963855421686
+        },
+        "get_available_slots": {
+          "threshold": 0.97,
+          "tp": 1.0,
+          "false_yes": 0,
+          "missed_yes": 35.0,
+          "precision": 1.0,
+          "precision_ci95": [
+            0.207,
+            1.0
+          ],
+          "recall": 0.027777777777777776
+        },
+        "get_booked_slots": null,
+        "dnd_opt_out": null,
+        "note_for_staff": null,
+        "update_appointment": null,
+        "delete_appointment": null,
+        "search_history": null
+      }
+    }
+  ],
+  "chosen_epoch": 2,
+  "test": {
+    "escalate_to_manager": {
+      "positives": 541,
+      "threshold": 0.99,
+      "tp": 5.0,
+      "false_yes": 2,
+      "missed_yes": 536.0,
+      "precision": 0.7142857142857143,
+      "precision_ci95": [
+        0.359,
+        0.918
+      ],
+      "recall": 0.009242144177449169
+    },
+    "record_customer_detail": {
+      "positives": 383,
+      "threshold": 0.99,
+      "tp": 4.0,
+      "false_yes": 0,
+      "missed_yes": 379.0,
+      "precision": 1.0,
+      "precision_ci95": [
+        0.51,
+        1.0
+      ],
+      "recall": 0.010443864229765013
+    },
+    "get_specific_date_slots": {
+      "positives": 290,
+      "threshold": 0.99,
+      "tp": 6.0,
+      "false_yes": 1,
+      "missed_yes": 284.0,
+      "precision": 0.8571428571428571,
+      "precision_ci95": [
+        0.487,
+        0.974
+      ],
+      "recall": 0.020689655172413793
+    },
+    "mark_opportunity_lost": {
+      "positives": 166,
+      "threshold": 0.55,
+      "tp": 158.0,
+      "false_yes": 4,
+      "missed_yes": 8.0,
+      "precision": 0.9753086419753086,
+      "precision_ci95": [
+        0.938,
+        0.99
+      ],
+      "recall": 0.9518072289156626
+    },
+    "snooze_contact": {
+      "positives": 143,
+      "threshold": 0.94,
+      "tp": 102.0,
+      "false_yes": 4,
+      "missed_yes": 41.0,
+      "precision": 0.9622641509433962,
+      "precision_ci95": [
+        0.907,
+        0.985
+      ],
+      "recall": 0.7132867132867133
+    },
+    "book_appointment": {
+      "positives": 147,
+      "threshold": 0.99,
+      "tp": 12.0,
+      "false_yes": 0,
+      "missed_yes": 135.0,
+      "precision": 1.0,
+      "precision_ci95": [
+        0.757,
+        1.0
+      ],
+      "recall": 0.08163265306122448
+    },
+    "get_available_slots": {
+      "positives": 67,
+      "threshold": 0.97,
+      "tp": 1.0,
+      "false_yes": 1,
+      "missed_yes": 66.0,
+      "precision": 0.5,
+      "precision_ci95": [
+        0.095,
+        0.905
+      ],
+      "recall": 0.014925373134328358
+    },
+    "get_booked_slots": {
+      "positives": 49,
+      "claimed": "never"
+    },
+    "dnd_opt_out": {
+      "positives": 33,
+      "claimed": "never"
+    },
+    "note_for_staff": {
+      "positives": 69,
+      "claimed": "never"
+    },
+    "update_appointment": {
+      "positives": 9,
+      "claimed": "never"
+    },
+    "delete_appointment": {
+      "positives": 4,
+      "claimed": "never"
+    },
+    "search_history": {
+      "positives": 0,
+      "claimed": "never"
+    }
+  },
+  "minutes": 411.39708845218024
+}

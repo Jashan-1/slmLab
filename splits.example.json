@@ -1,0 +1,9 @@
+{
+ "test_locations": [
+  "dealer_c"
+ ],
+ "val_locations": [
+  "dealer_b"
+ ],
+ "test_since": "2026-11-30"
+}

@@ -1,0 +1,160 @@
+"""The small baseline: Qwen3-0.6B + LoRA + one yes/no output per tool (multi-label classifier), on a Mac (MPS) or CPU.
+
+Labels: the tools production's agent called on the turn ([] = reply only). Input: history + plan, left-truncated.
+Per tool, the threshold is picked on validation for TARGET_PRECISION, so it only claims a tool when very likely right;
+tools with too few training examples are never claimed. The test split is scored once, at the end.
+
+    python train_classifier.py examples/turns.sample.jsonl [--epochs 3] [--limit 40 --epochs 1]
+"""
+
+import argparse
+import json
+import math
+import random
+import time
+from pathlib import Path
+
+import torch
+from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
+
+from common import HERE, TOOLS, context_text, history_text, turns
+
+BASE = "Qwen/Qwen3-0.6B"
+DEVICE = "mps" if torch.backends.mps.is_available() else "cpu"
+# Micro-batch 2 x accumulation 8 = 16; bigger micro-batches pushed an 18 GB Mac into swap.
+MAX_LEN, MICRO_BATCH, ACCUM, LR = 768, 2, 8, 2e-4
+MIN_POSITIVES = 200  # in train; rarer tools get no threshold, so the small model never claims them
+TARGET_PRECISION = 0.95
+POS_WEIGHT = 5.0  # each tool is rare next to "reply only"
+
+
+def load(path: str) -> dict:
+    splits = {"train": [], "val": [], "test": []}
+    for r, split in turns(path):
+        splits[split].append({"log_id": r["log_id"], "text": history_text(r["history"]) + "\n" + context_text(r),
+                              "labels": [float(t in set(r["tools_prod"])) for t in TOOLS]})
+    return splits
+
+
+def wilson(k: int, n: int) -> list:
+    if not n:
+        return [0.0, 1.0]
+    p, z = k / n, 1.96
+    centre, half = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return [round((centre - half) / (1 + z * z / n), 3), round((centre + half) / (1 + z * z / n), 3)]
+
+
+def at_threshold(probs: list, labels: list, t: float) -> dict:
+    tp = sum(p >= t and y for p, y in zip(probs, labels))
+    fp = sum(p >= t and not y for p, y in zip(probs, labels))
+    fn = sum(p < t and y for p, y in zip(probs, labels))
+    return {"threshold": t, "tp": tp, "false_yes": fp, "missed_yes": fn, "precision": tp / (tp + fp) if tp + fp else 1.0,
+            "precision_ci95": wilson(tp, tp + fp), "recall": tp / (tp + fn) if tp + fn else 0.0}
+
+
+def batches(rows: list, tokenizer, shuffle: bool):
+    """Length-grouped batches: less padding, much faster on MPS."""
+    order = list(range(len(rows)))
+    if shuffle:
+        random.shuffle(order)
+    for start in range(0, len(order), MICRO_BATCH * 50):
+        chunk = sorted(order[start:start + MICRO_BATCH * 50], key=lambda i: len(rows[i]["text"]))
+        groups = [chunk[i:i + MICRO_BATCH] for i in range(0, len(chunk), MICRO_BATCH)]
+        if shuffle:
+            random.shuffle(groups)
+        for g in groups:
+            enc = tokenizer([rows[i]["text"] for i in g], return_tensors="pt", padding=True, truncation=True, max_length=MAX_LEN)
+            yield g, enc.to(DEVICE), torch.tensor([rows[i]["labels"] for i in g], device=DEVICE)
+
+
+@torch.no_grad()
+def predict(model, tokenizer, rows: list, loss_fn) -> tuple:
+    model.eval()
+    probs, loss_sum = [None] * len(rows), 0.0
+    for idx, enc, labels in batches(rows, tokenizer, shuffle=False):
+        logits = model(**enc).logits.float()
+        loss_sum += loss_fn(logits, labels).item() * len(idx)
+        for i, p in zip(idx, torch.sigmoid(logits).tolist()):
+            probs[i] = p
+    return probs, loss_sum / len(rows)
+
+
+def pick_thresholds(probs: list, rows: list, trainable: list) -> dict:
+    """Per tool: highest recall with precision >= TARGET_PRECISION on validation; None = never claim it."""
+    out = {}
+    for k, tool in enumerate(TOOLS):
+        p, y = [x[k] for x in probs], [r["labels"][k] for r in rows]
+        ok = [c for c in (at_threshold(p, y, t / 100) for t in range(30, 100)) if c["precision"] >= TARGET_PRECISION and c["tp"]]
+        out[tool] = max(ok, key=lambda c: (c["recall"], -c["threshold"])) if ok and tool in trainable else None
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("turns")
+    parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--limit", type=int, help="dry run: keep N rows per split")
+    parser.add_argument("--run-dir", default=str(HERE / "runs" / "classifier_0_6b"))
+    args = parser.parse_args()
+    random.seed(0)
+    torch.manual_seed(0)
+    run_dir = Path(args.run_dir)
+
+    data = load(args.turns)
+    if args.limit:
+        data = {k: v[:args.limit] for k, v in data.items()}
+    positives = {t: int(sum(r["labels"][k] for r in data["train"])) for k, t in enumerate(TOOLS)}
+    trainable = [t for t in TOOLS if positives[t] >= (1 if args.limit else MIN_POSITIVES)]
+    print({k: len(v) for k, v in data.items()}, "train positives", positives, "\nmay claim:", trainable, flush=True)
+
+    tokenizer = AutoTokenizer.from_pretrained(BASE)
+    tokenizer.truncation_side = "left"
+    model = AutoModelForSequenceClassification.from_pretrained(
+        BASE, num_labels=len(TOOLS), problem_type="multi_label_classification", dtype=torch.float32)
+    model.config.pad_token_id = tokenizer.pad_token_id
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model = get_peft_model(model, LoraConfig(task_type="SEQ_CLS", r=16, lora_alpha=32, lora_dropout=0.05,
+                                             target_modules=["q_proj", "k_proj", "v_proj", "o_proj"])).to(DEVICE)
+
+    steps = args.epochs * math.ceil(len(data["train"]) / MICRO_BATCH / ACCUM)
+    optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LR, weight_decay=0.01)
+    scheduler = get_linear_schedule_with_warmup(optimizer, int(0.05 * steps), steps)
+    loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=torch.full((len(TOOLS),), POS_WEIGHT, device=DEVICE))
+    run_dir.mkdir(parents=True, exist_ok=True)
+    history, started = [], time.time()
+
+    for epoch in range(1, args.epochs + 1):
+        model.train()
+        for n, (_, enc, labels) in enumerate(batches(data["train"], tokenizer, shuffle=True), 1):
+            loss = loss_fn(model(**enc).logits.float(), labels)
+            (loss / ACCUM).backward()
+            if n % ACCUM == 0:
+                optimizer.step()
+                scheduler.step()
+                optimizer.zero_grad()
+            if n % 100 == 0:
+                print(f"epoch {epoch} batch {n} loss {loss.item():.4f} {(time.time() - started) / 60:.1f} min", flush=True)
+        probs, val_loss = predict(model, tokenizer, data["val"], loss_fn)
+        thresholds = pick_thresholds(probs, data["val"], trainable)
+        model.save_pretrained(run_dir / f"epoch_{epoch}")
+        history.append({"epoch": epoch, "val_loss": val_loss, "thresholds": thresholds})
+        print(f"epoch {epoch}: val loss {val_loss:.4f}, val recall at {TARGET_PRECISION:.0%} precision "
+              f"{ {t: round(c['recall'], 2) for t, c in thresholds.items() if c} }", flush=True)
+
+    chosen = min(history, key=lambda h: h["val_loss"])
+    model.load_adapter(str(run_dir / f"epoch_{chosen['epoch']}"), adapter_name="chosen")
+    model.set_adapter("chosen")
+    probs, _ = predict(model, tokenizer, data["test"], loss_fn)
+    test = {}
+    for k, tool in enumerate(TOOLS):
+        y, t = [r["labels"][k] for r in data["test"]], chosen["thresholds"][tool]
+        test[tool] = {"positives": int(sum(y)), **(at_threshold([x[k] for x in probs], y, t["threshold"]) if t else {"claimed": "never"})}
+        print(f"{tool:26} {test[tool]}")
+    (run_dir / "metrics.json").write_text(json.dumps({"base": BASE, "tools": TOOLS, "history": history,
+                                                      "chosen_epoch": chosen["epoch"], "test": test}, indent=2))
+
+
+if __name__ == "__main__":
+    assert at_threshold([0.9, 0.2], [1, 0], 0.5)["precision"] == 1.0
+    main()

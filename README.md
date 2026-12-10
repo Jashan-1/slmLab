@@ -1,2 +1,112 @@
 # slmLab
-Can a small local model decide which tools an AI texting agent should call? Fine-tuning Qwen3.5-4B and Qwen3-0.6B, evaluated honestly: per-tool metrics, a held-out customer, pre-registered thresholds, and what broke.
+
+Can a small local model decide which tools an AI texting agent should call?
+
+This repo fine-tunes **Qwen3.5-4B** and **Qwen3-0.6B** and evaluates them honestly:
+- per-tool metrics;
+- a held-out customer;
+- pre-registered thresholds;
+- a write-up of what broke.
+
+The agent is a production AI texting assistant for car dealerships. On every customer message, it picks from 13 tools:
+- book an appointment;
+- escalate to a manager;
+- mark the lead lost;
+- snooze;
+- opt the customer out;
+- and others.
+
+A large hosted model makes that choice today. This is a learning experiment, built in public, and it is not deployed.
+
+**→ Full results and lessons: [RESULTS.md](RESULTS.md)**
+
+## Headline
+| | Result on a dealership never seen in training |
+|---|---|
+| **Qwen3-0.6B classifier**, one narrow job (mark lead lost) | **98% precision, 93% recall**. Works. |
+| **Qwen3.5-4B, fine-tuned** to pick all 13 tools | Ranks well, but adding the dealership's instructions broke its calibration: it escalated 99% of turns. It also ignores "never" rules. |
+| **119-scenario test suite** | The 4B tied the big models on paper while escalating in 116 of 119 scenarios. The suite never penalized extra escalations. |
+
+All numbers measure agreement with production's choices, not ground truth.
+
+## How it works
+```
+turns.jsonl ──► build_sft_data.py ──► data/sft/{train,valid,test}.jsonl
+                                          │
+                     notebooks/train_sft_colab.ipynb   (Colab free T4, Unsloth LoRA, ~1 h)
+                                          │  qwen35_tools_lora/
+                                  merge_adapter.py ──► mlx_lm convert (8-bit)
+                                          │
+              score_sft.py valid  → per-tool thresholds, frozen
+              score_sft.py test   → per-tool precision/recall, held-out business vs the rest
+              eval_sft_generate.py → plain generation (shows the format drift)
+
+turns.jsonl ──► train_classifier.py   (the 0.6B baseline, on a Mac)
+```
+
+**Answer format.** The model writes one line per tool, `tool_name: yes|no`, in a fixed order. Every decision is its own trained token. A first try with a JSON list collapsed to always answering `[]`.
+
+**Forced scoring.** After each `tool_name:`, compare P(" yes") with P(" no"), then feed the model's own choice before the next line. You get a probability for every tool, regardless of how the free text would have drifted.
+
+**Split.** By business and by time, never at random:
+- **Test:** one whole business, plus the last week for everyone.
+- **Validation:** two other businesses, before the test window.
+- **Thresholds** are tuned only on validation.
+
+## Run it
+```sh
+uv venv --python 3.12 && uv pip install -r requirements.txt
+
+# 1. data (runs on the synthetic sample; your real split goes in splits.json, see splits.example.json)
+python build_sft_data.py examples/turns.sample.jsonl
+
+# 2. train: open notebooks/train_sft_colab.ipynb in Colab (T4), upload data/sft/train.jsonl + valid.jsonl, download the adapter
+
+# 3. merge + convert for MLX (Apple Silicon)
+hf download Qwen/Qwen3.5-4B --local-dir models/Qwen3.5-4B
+python merge_adapter.py qwen35_tools_lora models/Qwen3.5-4B-tools-sft
+mlx_lm convert --hf-path models/Qwen3.5-4B-tools-sft --mlx-path models/Qwen3.5-4B-tools-sft-mlx-8bit -q --q-bits 8
+
+# 4. evaluate
+python score_sft.py valid                     # freeze thresholds BEFORE looking at test
+python score_sft.py test                      # main metric
+python score_sft.py test --instructions held_out_instructions.txt   # same, with the business's own instructions
+
+# baseline: the 0.6B classifier
+python train_classifier.py examples/turns.sample.jsonl --limit 8 --epochs 1   # dry run
+```
+
+## Data format
+One JSON object per line. The sample in [examples/turns.sample.jsonl](examples/turns.sample.jsonl) is synthetic.
+
+| Field | Meaning |
+|---|---|
+| `log_id`, `contact_id` | turn and customer ids |
+| `location_id` | the business (dealership); drives the split |
+| `flush_at` | date of the turn (`YYYY-MM-DD`); drives the time split |
+| `history` | `[{"Outbound": "..."}, {"Inbound": "..."}]`, latest last |
+| `tools_prod` | tools production called on this turn (`[]` = reply only); these are the labels |
+| `plan_prod` | production's router/reasoning plan before the agent ran (optional) |
+| `prior_tools` | `{"turns": n, "counts": {tool: n}, "hours_ago": {tool: h}}` (optional) |
+| `agent_ran` | false when no tool choice was made |
+
+## What's not here
+The real data was real customer conversations. Neither the data nor anything trained on it is published:
+- **No conversations.** The only data in the repo is the synthetic sample.
+- **No weights or adapters.**
+- **No business names or ids.**
+- **No product code:** the rule engine, scenario suite and dealership instructions stay private.
+
+`.gitignore` blocks `data/`, `runs/`, `models/`, `splits.json` and adapters.
+
+## Files
+| File | What |
+|---|---|
+| [common.py](common.py) | tool list, turn → text, split, per-tool report |
+| [build_sft_data.py](build_sft_data.py) | step 1: chat-format SFT data |
+| [notebooks/train_sft_colab.ipynb](notebooks/train_sft_colab.ipynb) | step 2: LoRA SFT on Colab free |
+| [merge_adapter.py](merge_adapter.py) | step 3: merge the adapter into the base |
+| [score_sft.py](score_sft.py) | step 4: forced scoring, frozen thresholds, held-out report |
+| [eval_sft_generate.py](eval_sft_generate.py) | optional: plain-generation eval and the format-drift count |
+| [train_classifier.py](train_classifier.py) | the Qwen3-0.6B multi-label baseline |
+| [results/](results/) | frozen thresholds and the 0.6B's metrics (numbers only) |

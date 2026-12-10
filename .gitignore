@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# slmLab: real conversations, model weights and the real split never go in git
+data/
+runs/
+models/
+*.log
+splits.json
+*_lora/
+*.zip
+*instructions*.txt

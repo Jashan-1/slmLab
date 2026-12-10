@@ -1,0 +1,90 @@
+# Results: can a small model pick an AI agent's tools?
+
+**Setup.** A production AI texting assistant for car dealerships decides, on every customer message, which of 13 tools to call: book an appointment, escalate to a manager, mark the lead lost, snooze, opt out, and so on. Today a large hosted model makes that choice.
+
+**The question.** Can a small local model make the same choice?
+
+**What "correct" means.** Every number below is **agreement with production's tool choices**. Those choices are the labels, and they are not ground truth.
+
+**Main test.** One whole dealership (2,705 turns) was **held out** of training entirely. The other dealerships' last week of traffic was held out as well.
+
+## What worked: a narrow 0.6B classifier
+A Qwen3-0.6B classifier with one yes/no output per tool, trained on a Mac. On the held-out dealership it scored:
+
+| Tool | Positives | Precision | Recall |
+|---|---|---|---|
+| mark_opportunity_lost | 120 | **98%** | **93%** |
+| snooze_contact | 75 | 94% | 65% |
+| book_appointment | 118 | 100% | 8% |
+| escalate_to_manager | 433 | 60% | 1% |
+
+- It is very good at one narrow, frequent decision (marking a lead lost).
+- Elsewhere it is cautious to the point of uselessness: it rarely says yes at all.
+- That makes it a candidate "second opinion" for a single action, not a tool picker.
+
+## What didn't: a 4B model as a general tool picker
+Qwen3.5-4B, LoRA fine-tuned to answer `tool: yes|no` for all 13 tools.
+
+**1. Ranking survived, calibration broke.**
+
+Held-out dealership, precision/recall at thresholds frozen on validation before the test:
+
+| Tool | Without the dealership's instructions | With them (6k characters, never seen in training) |
+|---|---|---|
+| escalate_to_manager | 24 / 82 | 16 / **100** (said yes on 99% of turns; production: 16%) |
+| mark_opportunity_lost | 79 / 75 | 100 / **3** |
+| book_appointment | 69 / 66 | 82 / 19 |
+| snooze_contact | 67 / 43 | 93 / 36 |
+
+- With the instructions, the model still sorted cases correctly: mark-lost reaches 76/76 at a 0.2 cut-off.
+- But its probabilities meant something different on input it had never seen, so the frozen thresholds stopped working.
+- The 0.2 figure is a diagnosis, not a re-tuned result.
+
+**2. It ignores "never" rules.**
+- A dealership rule saying "never mark a lead lost" looked obeyed: 0 marks.
+- A control prompt *without* that rule also gave 0. The cause was general caution, not the rule.
+- Flipping the rule to "do mark it lost" produced 31 marks.
+- So it follows "do X", but not "never X". Prohibitions must be enforced in code.
+
+**3. On a 119-scenario test suite** it tied the big hosted models on paper: fine-tuned 4B 105, Haiku 109, untuned 4B 101. Then I looked at *how*:
+- The 4B escalated in **116/119** scenarios; Haiku escalated in 32.
+- The suite only penalizes a tool when a scenario explicitly forbids it, and only 7 scenarios forbid escalation.
+- **So over-escalation went unmeasured**, for production models too. Fix: add "don't escalate" scenarios and report unneeded escalations next to the pass rate.
+
+(The scenario and rule-flip code isn't in this repo: it depends on the private product's rule engine, scenarios and dealership instructions.)
+
+## Lessons
+1. **Averaged loss hides first-token decisions.**
+   - The first fine-tune answered with a JSON list of tools, so the whole decision sat in the first token.
+   - The loss looked fine, but the model collapsed to always answering `[]`.
+   - One yes/no line per tool fixed it.
+2. **Track per-tool precision/recall, escalation first.** One average number hid every failure above.
+3. **Don't tune a cut-off on few positives.** The escalation threshold (0.05) was tuned on too few validation examples. Use about 30 positives minimum, or 0.5.
+4. **New input shifts calibration.** Train on the input you will serve.
+5. **Prohibitions belong in code**, not prompts.
+6. **Test suites need false-alarm checks**, not just "did the expected action happen".
+7. **Free text drifts in format.**
+   - 61% of generated answers reordered or cut the yes/no lines, even though training data was 100% in order and 16-bit weights did it too.
+   - Forced per-tool scoring (`score_sft.py`) removes the problem.
+8. **Pre-register the main metric.** Forced scoring with frozen thresholds was chosen before any test result was seen.
+
+## Training notes
+- **Unsloth's Qwen3.5 recipe on Colab free (T4):**
+  - LoRA r=16, alpha=16, on q/k/v/o and gate/up/down.
+  - Learning rate 2e-4, batch 1 × gradient accumulation 4, 1 epoch over 3,000 examples, loss on the answer only. About 1 hour.
+- **What actually happened on the T4:**
+  - It has no bf16, so training ran in fp32.
+  - Packing was on by default; set `packing=False`.
+- **The 16 GB Mac couldn't train the 4B:** Metal's ~11 GB GPU limit ran bf16 out of memory, and 8-bit took about 80 seconds per step.
+- **Only part of the model was adapted.** Qwen3.5-4B mixes full-attention and Gated DeltaNet (linear-attention) layers, and the adapter covered only the full-attention layers and the MLPs.
+  - That *may* have contributed to the calibration shift.
+  - Untested: a possibility, not a finding.
+- **Inference:** merged into bf16, converted to MLX 8-bit, scored on a Mac at about 6.4 seconds per turn.
+
+## Next experiments
+- **Hand-label the 0.6B's 10 disagreements with production on mark-lost** (8 it missed, 2 extra), to find out who was right. Decision rule, fixed before labelling, counting production mistakes among the 8:
+  - 5 or more: pursue the second opinion.
+  - 2 or fewer: drop it.
+  - In between: label 20 more.
+- Train the 4B *with* dealership instructions in the input, and check whether calibration holds.
+- Run the same rule flip on a large hosted model: does it really read "never" rules?

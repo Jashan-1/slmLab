@@ -1,0 +1,7 @@
+# Data prep, merge, and the 0.6B classifier (any machine; the classifier uses Apple MPS if present)
+torch>=2.5
+transformers>=4.57
+peft>=0.14
+accelerate>=1.2
+# Scoring the fine-tuned 4B locally (Apple Silicon only)
+mlx-lm>=0.28
