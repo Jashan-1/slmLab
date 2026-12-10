@@ -231,3 +231,8 @@ splits.json
 *_lora/
 *.zip
 *instructions*.txt
+# real turns, prompts and tool descriptions, wherever they are copied (the synthetic sample stays)
+*.jsonl
+!examples/turns.sample.jsonl
+prompts*.json
+tool_notes*.json
