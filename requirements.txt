@@ -3,5 +3,7 @@ torch>=2.5
 transformers>=4.57
 peft>=0.14
 accelerate>=1.2
+# Rules blocks and labels through Amazon Bedrock (rules.py)
+anthropic[bedrock]>=1.0
 # Scoring the fine-tuned 4B locally (Apple Silicon only)
 mlx-lm>=0.28

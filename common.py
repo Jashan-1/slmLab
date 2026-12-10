@@ -44,9 +44,14 @@ def context_text(r: dict) -> str:
     Goes AFTER the history: inputs are left-truncated, so the end always survives."""
     plan = r.get("plan_prod") or {}
     plan_line = ", ".join(f"{k}={v}" for k, v in plan.items() if v not in (None, "", "none")) or "no plan logged"
+    return f"[Plan] {plan_line}\n" + earlier_text(r)
+
+
+def earlier_text(r: dict) -> str:
+    """The contact's earlier tool calls (made under the dealership's real rules: see PLAN.md)."""
     prior = r.get("prior_tools") or {}
     done = ", ".join(f"{t} x{n} ({prior['hours_ago'][t]}h ago)" for t, n in sorted(prior.get("counts", {}).items()))
-    return f"[Plan] {plan_line}\n[Earlier] {prior.get('turns', 0)} agent turns; tools: {done or 'none'}"
+    return f"[Earlier] {prior.get('turns', 0)} agent turns; tools: {done or 'none'}"
 
 
 def report(rows: list, said_yes) -> None:

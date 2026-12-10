@@ -20,7 +20,7 @@ import torch
 from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
 
-from common import HERE, TOOLS, context_text, history_text, turns
+from common import HERE, SPLITS, TOOLS, context_text, earlier_text, history_text, turns
 
 BASE = "Qwen/Qwen3-0.6B"
 DEVICE = "mps" if torch.backends.mps.is_available() else "cpu"
@@ -34,10 +34,13 @@ LORA_TARGETS = {"qwen": ["q_proj", "k_proj", "v_proj", "o_proj"],
                 "lfm3": ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj", "out_proj"]}
 
 
-def load(path: str) -> dict:
+CONTEXT = {"plan": context_text, "earlier": earlier_text, "none": lambda r: ""}  # PLAN.md step 0: baselines without [Plan]
+
+
+def load(path: str, context: str = "plan") -> dict:
     splits = {"train": [], "val": [], "test": []}
     for r, split in turns(path):
-        splits[split].append({"log_id": r["log_id"], "text": history_text(r["history"]) + "\n" + context_text(r),
+        splits[split].append({"log_id": r["log_id"], "location_id": r["location_id"], "text": (history_text(r["history"]) + "\n" + CONTEXT[context](r)).rstrip(),
                               "labels": [float(t in set(r["tools_prod"])) for t in TOOLS]})
     return splits
 
@@ -85,6 +88,12 @@ def predict(model, tokenizer, rows: list, loss_fn) -> tuple:
     return probs, loss_sum / len(rows)
 
 
+def at_recall(probs: list, rows: list, k: int, target: float = 0.7) -> dict:
+    """Tool k at the highest threshold that still reaches the target recall (PLAN.md criterion 2)."""
+    p, y = [x[k] for x in probs], [r["labels"][k] for r in rows]
+    return next((c for c in (at_threshold(p, y, t / 100) for t in range(99, 0, -1)) if c["recall"] >= target), None)
+
+
 def pick_thresholds(probs: list, rows: list, trainable: list) -> dict:
     """Per tool: highest recall with precision >= TARGET_PRECISION on validation; None = never claim it."""
     out = {}
@@ -103,12 +112,13 @@ def main():
     parser.add_argument("--run-dir", default=str(HERE / "runs" / "classifier"))
     parser.add_argument("--base", default=BASE, help="e.g. LiquidAI/LFM3-1.7B")
     parser.add_argument("--bf16", action="store_true", help="base weights in bf16 (LoRA stays fp32): ~half the memory")
+    parser.add_argument("--context", choices=CONTEXT, default="plan", help="what follows the history: [Plan]+[Earlier], [Earlier] only, or nothing")
     args = parser.parse_args()
     random.seed(0)
     torch.manual_seed(0)
     run_dir = Path(args.run_dir)
 
-    data = load(args.turns)
+    data = load(args.turns, args.context)
     if args.limit:
         data = {k: v[:args.limit] for k, v in data.items()}
     positives = {t: int(sum(r["labels"][k] for r in data["train"])) for k, t in enumerate(TOOLS)}
@@ -149,7 +159,9 @@ def main():
         probs, val_loss = predict(model, tokenizer, data["val"], loss_fn)
         thresholds = pick_thresholds(probs, data["val"], trainable)
         model.save_pretrained(run_dir / f"epoch_{epoch}")
-        history.append({"epoch": epoch, "val_loss": val_loss, "thresholds": thresholds})
+        escalation = at_recall(probs, data["val"], TOOLS.index("escalate_to_manager"))
+        history.append({"epoch": epoch, "val_loss": val_loss, "thresholds": thresholds, "escalation_at_70_recall": escalation})
+        print(f"epoch {epoch}: escalation at 70% recall {escalation}", flush=True)
         print(f"epoch {epoch}: val loss {val_loss:.4f}, val recall at {TARGET_PRECISION:.0%} precision "
               f"{ {t: round(c['recall'], 2) for t, c in thresholds.items() if c} }", flush=True)
 
@@ -162,10 +174,18 @@ def main():
         y, t = [r["labels"][k] for r in data["test"]], chosen["thresholds"][tool]
         test[tool] = {"positives": int(sum(y)), **(at_threshold([x[k] for x in probs], y, t["threshold"]) if t else {"claimed": "never"})}
         print(f"{tool:26} {test[tool]}")
-    (run_dir / "metrics.json").write_text(json.dumps({"base": args.base, "bf16": args.bf16, "tools": TOOLS, "history": history,
+    # PLAN.md criterion 2: held-out business only, at the threshold that reached 70% recall on validation
+    k, esc = TOOLS.index("escalate_to_manager"), chosen["escalation_at_70_recall"]
+    held = [i for i, r in enumerate(data["test"]) if r["location_id"] in SPLITS["test_locations"]]
+    if esc and held:
+        test["escalation_held_out_at_val_70_recall"] = at_threshold(
+            [probs[i][k] for i in held], [data["test"][i]["labels"][k] for i in held], esc["threshold"])
+        print("escalation, held-out business, frozen 70%-recall threshold:", test["escalation_held_out_at_val_70_recall"])
+    (run_dir / "metrics.json").write_text(json.dumps({"base": args.base, "bf16": args.bf16, "context": args.context, "tools": TOOLS, "history": history,
                                                       "chosen_epoch": chosen["epoch"], "test": test}, indent=2))
 
 
 if __name__ == "__main__":
     assert at_threshold([0.9, 0.2], [1, 0], 0.5)["precision"] == 1.0
+    assert at_recall([[0.9], [0.6], [0.2]], [{"labels": [1]}, {"labels": [0]}, {"labels": [1]}], 0, 0.5)["threshold"] == 0.9
     main()

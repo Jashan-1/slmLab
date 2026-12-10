@@ -67,7 +67,8 @@ Keep ~50 sets for testing only. Check 30 by hand: they should read like real dea
 - **Random, about 1 in 4.** Otherwise "never mark lost" mostly appears next to lost-lead turns, and the model learns "this rule → lost-lead turn".
 - **Always included:** each turn's own dealership's unchanged block.
 
-**6. Label.** Input: rules block + transcript. Output: JSON with yes/no for all 13 tools, temperature 0. Labelling cost is a few dollars even at 15k examples.
+**6. Label.** Input: rules block + transcript. Output: structured JSON with true/false for all 13 tools. Labelling cost is a few dollars even at 15k examples.
+- Temperature can't be set (current Haiku rejects it), so labels aren't deterministic. Label 200 examples twice with the same model: where the runs disagree is the labeller's own noise.
 - Relabel 200 examples with a stronger model. Where the two disagree, the label is fuzzy; note which tools.
 
 **7. Review by hand.**
