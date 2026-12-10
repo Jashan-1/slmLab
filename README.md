@@ -112,4 +112,5 @@ The real data was real customer conversations. Neither the data nor anything tra
 | [eval_sft_generate.py](eval_sft_generate.py) | optional: plain-generation eval and the format-drift count |
 | [train_classifier.py](train_classifier.py) | the multi-label classifier baselines (Qwen3-0.6B, LFM3-1.7B) |
 | [lfm3_seqcls.py](lfm3_seqcls.py) | adds the sequence-classification class transformers lacks for LFM3 |
+| [PLAN.md](PLAN.md) | next experiment: a 0.6B classifier that reads dealership rules (not started) |
 | [results/](results/) | frozen thresholds and both classifiers' metrics (numbers only) |
