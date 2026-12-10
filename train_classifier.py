@@ -1,10 +1,12 @@
-"""The small baseline: Qwen3-0.6B + LoRA + one yes/no output per tool (multi-label classifier), on a Mac (MPS) or CPU.
+"""The small baselines: Qwen3-0.6B (or LFM3-1.7B) + LoRA + one yes/no output per tool (multi-label classifier),
+on a Mac (MPS) or CPU.
 
 Labels: the tools production's agent called on the turn ([] = reply only). Input: history + plan, left-truncated.
 Per tool, the threshold is picked on validation for TARGET_PRECISION, so it only claims a tool when very likely right;
 tools with too few training examples are never claimed. The test split is scored once, at the end.
 
     python train_classifier.py examples/turns.sample.jsonl [--epochs 3] [--limit 40 --epochs 1]
+    python train_classifier.py turns.jsonl --base LiquidAI/LFM3-1.7B --bf16
 """
 
 import argparse
@@ -27,6 +29,9 @@ MAX_LEN, MICRO_BATCH, ACCUM, LR = 768, 2, 8, 2e-4
 MIN_POSITIVES = 200  # in train; rarer tools get no threshold, so the small model never claims them
 TARGET_PRECISION = 0.95
 POS_WEIGHT = 5.0  # each tool is rare next to "reply only"
+# LFM3 is half short-conv blocks: adapt their in/out projections too, not just its attention layers.
+LORA_TARGETS = {"qwen": ["q_proj", "k_proj", "v_proj", "o_proj"],
+                "lfm3": ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj", "out_proj"]}
 
 
 def load(path: str) -> dict:
@@ -95,7 +100,9 @@ def main():
     parser.add_argument("turns")
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--limit", type=int, help="dry run: keep N rows per split")
-    parser.add_argument("--run-dir", default=str(HERE / "runs" / "classifier_0_6b"))
+    parser.add_argument("--run-dir", default=str(HERE / "runs" / "classifier"))
+    parser.add_argument("--base", default=BASE, help="e.g. LiquidAI/LFM3-1.7B")
+    parser.add_argument("--bf16", action="store_true", help="base weights in bf16 (LoRA stays fp32): ~half the memory")
     args = parser.parse_args()
     random.seed(0)
     torch.manual_seed(0)
@@ -108,14 +115,18 @@ def main():
     trainable = [t for t in TOOLS if positives[t] >= (1 if args.limit else MIN_POSITIVES)]
     print({k: len(v) for k, v in data.items()}, "train positives", positives, "\nmay claim:", trainable, flush=True)
 
-    tokenizer = AutoTokenizer.from_pretrained(BASE)
+    lfm3 = "lfm3" in args.base.lower()
+    if lfm3:
+        import lfm3_seqcls  # noqa: F401  registers the classifier class transformers lacks
+    tokenizer = AutoTokenizer.from_pretrained(args.base)
     tokenizer.truncation_side = "left"
     model = AutoModelForSequenceClassification.from_pretrained(
-        BASE, num_labels=len(TOOLS), problem_type="multi_label_classification", dtype=torch.float32)
+        args.base, num_labels=len(TOOLS), problem_type="multi_label_classification",
+        dtype=torch.bfloat16 if args.bf16 else torch.float32)
     model.config.pad_token_id = tokenizer.pad_token_id
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model = get_peft_model(model, LoraConfig(task_type="SEQ_CLS", r=16, lora_alpha=32, lora_dropout=0.05,
-                                             target_modules=["q_proj", "k_proj", "v_proj", "o_proj"])).to(DEVICE)
+                                             target_modules=LORA_TARGETS["lfm3" if lfm3 else "qwen"])).to(DEVICE)
 
     steps = args.epochs * math.ceil(len(data["train"]) / MICRO_BATCH / ACCUM)
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LR, weight_decay=0.01)
@@ -151,7 +162,7 @@ def main():
         y, t = [r["labels"][k] for r in data["test"]], chosen["thresholds"][tool]
         test[tool] = {"positives": int(sum(y)), **(at_threshold([x[k] for x in probs], y, t["threshold"]) if t else {"claimed": "never"})}
         print(f"{tool:26} {test[tool]}")
-    (run_dir / "metrics.json").write_text(json.dumps({"base": BASE, "tools": TOOLS, "history": history,
+    (run_dir / "metrics.json").write_text(json.dumps({"base": args.base, "bf16": args.bf16, "tools": TOOLS, "history": history,
                                                       "chosen_epoch": chosen["epoch"], "test": test}, indent=2))
 
 

@@ -22,6 +22,27 @@ A Qwen3-0.6B classifier with one yes/no output per tool, trained on a Mac. On th
 - Elsewhere it is cautious to the point of uselessness: it rarely says yes at all.
 - That makes it a candidate "second opinion" for a single action, not a tool picker.
 
+### A bigger classifier: LFM3-1.7B
+Same classifier and data, with LiquidAI's LFM3-1.7B as the base instead of Qwen3-0.6B.
+- LFM3 is a hybrid: half its blocks are short convolutions, so the LoRA also covers their in/out projections.
+- transformers has no classification class for LFM3; [lfm3_seqcls.py](lfm3_seqcls.py) adds one.
+
+Whole test split (held-out business plus last week), precision / recall:
+
+| Tool | Positives | Qwen3-0.6B | LFM3-1.7B |
+|---|---|---|---|
+| mark_opportunity_lost | 166 | 98 / 95 | 95 / 95 |
+| snooze_contact | 143 | 96 / 71 | 97 / 71 |
+| book_appointment | 147 | 100 / 8 | 96 / **34** |
+| get_specific_date_slots | 290 | 86 / 2 | 96 / **9** |
+| escalate_to_manager | 541 | 71 / 1 | 70 / 6 |
+| Training time (Mac, MPS) | | ~7 h | ~12 h (bf16) |
+
+- **Same on the frequent, easy decisions.** Mark-lost and snooze barely move.
+- **Better on bookings.** Booking recall goes from 8% to 34% at the same ~95%+ precision.
+- **Still not a tool picker.** Escalation, the most frequent tool, stays near zero recall.
+- The bigger base buys recall on medium-difficulty tools, not on the hard judgment calls.
+
 ## What didn't: a 4B model as a general tool picker
 Qwen3.5-4B, LoRA fine-tuned to answer `tool: yes|no` for all 13 tools.
 

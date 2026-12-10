@@ -2,7 +2,7 @@
 
 Can a small local model decide which tools an AI texting agent should call?
 
-This repo fine-tunes **Qwen3.5-4B** and **Qwen3-0.6B** and evaluates them honestly:
+This repo fine-tunes **Qwen3.5-4B**, **Qwen3-0.6B** and **LFM3-1.7B** and evaluates them honestly:
 - per-tool metrics;
 - a held-out customer;
 - pre-registered thresholds;
@@ -24,6 +24,7 @@ A large hosted model makes that choice today. This is a learning experiment, bui
 | | Result on a dealership never seen in training |
 |---|---|
 | **Qwen3-0.6B classifier**, one narrow job (mark lead lost) | **98% precision, 93% recall**. Works. |
+| **LFM3-1.7B classifier**, same setup as the 0.6B | Same mark-lost and snooze scores; finds more bookings (34% vs 8% recall, test split). Training took 12 h vs 7 h. |
 | **Qwen3.5-4B, fine-tuned** to pick all 13 tools | Ranks well, but adding the dealership's instructions broke its calibration: it escalated 99% of turns. It also ignores "never" rules. |
 | **119-scenario test suite** | The 4B tied the big models on paper while escalating in 116 of 119 scenarios. The suite never penalized extra escalations. |
 
@@ -41,7 +42,7 @@ turns.jsonl ──► build_sft_data.py ──► data/sft/{train,valid,test}.js
               score_sft.py test   → per-tool precision/recall, held-out business vs the rest
               eval_sft_generate.py → plain generation (shows the format drift)
 
-turns.jsonl ──► train_classifier.py   (the 0.6B baseline, on a Mac)
+turns.jsonl ──► train_classifier.py   (the 0.6B / LFM3-1.7B baselines, on a Mac)
 ```
 
 **Answer format.** The model writes one line per tool, `tool_name: yes|no`, in a fixed order. Every decision is its own trained token. A first try with a JSON list collapsed to always answering `[]`.
@@ -72,8 +73,9 @@ python score_sft.py valid                     # freeze thresholds BEFORE looking
 python score_sft.py test                      # main metric
 python score_sft.py test --instructions held_out_instructions.txt   # same, with the business's own instructions
 
-# baseline: the 0.6B classifier
-python train_classifier.py examples/turns.sample.jsonl --limit 8 --epochs 1   # dry run
+# baselines: the classifiers
+python train_classifier.py examples/turns.sample.jsonl --limit 8 --epochs 1   # dry run, Qwen3-0.6B
+python train_classifier.py turns.jsonl --base LiquidAI/LFM3-1.7B --bf16       # LFM3-1.7B
 ```
 
 ## Data format
@@ -108,5 +110,6 @@ The real data was real customer conversations. Neither the data nor anything tra
 | [merge_adapter.py](merge_adapter.py) | step 3: merge the adapter into the base |
 | [score_sft.py](score_sft.py) | step 4: forced scoring, frozen thresholds, held-out report |
 | [eval_sft_generate.py](eval_sft_generate.py) | optional: plain-generation eval and the format-drift count |
-| [train_classifier.py](train_classifier.py) | the Qwen3-0.6B multi-label baseline |
-| [results/](results/) | frozen thresholds and the 0.6B's metrics (numbers only) |
+| [train_classifier.py](train_classifier.py) | the multi-label classifier baselines (Qwen3-0.6B, LFM3-1.7B) |
+| [lfm3_seqcls.py](lfm3_seqcls.py) | adds the sequence-classification class transformers lacks for LFM3 |
+| [results/](results/) | frozen thresholds and both classifiers' metrics (numbers only) |
