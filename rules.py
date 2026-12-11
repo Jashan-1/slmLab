@@ -20,27 +20,10 @@ from pathlib import Path
 
 from anthropic import AnthropicBedrock
 
-from common import HERE, TOOLS, earlier_text, history_text, report, turns
+from common import HERE, TOOL_NOTES, TOOLS, earlier_text, history_text, report, turns
 
 MODEL = "global.anthropic.claude-haiku-5-5"  # the Bedrock id production logs for Haiku
 RULES_DIR = HERE / "data" / "rules"
-TOOL_NOTES = {
-    "escalate_to_manager": "hand the conversation to a human manager",
-    "record_customer_detail": "save a fact the customer shared (vehicle, budget, timing, ...)",
-    "get_specific_date_slots": "look up open appointment times on a date the customer named",
-    "mark_opportunity_lost": "close the lead as lost (bought elsewhere, sold the car, not interested)",
-    "snooze_contact": "pause follow-ups until a later date the customer gave",
-    "book_appointment": "book an appointment at a time the customer confirmed",
-    "get_available_slots": "look up open appointment times in general",
-    "get_booked_slots": "look up the customer's existing appointments",
-    "dnd_opt_out": "stop all messages to the customer",
-    "note_for_staff": "leave an internal note for dealership staff",
-    "update_appointment": "move an existing appointment",
-    "delete_appointment": "cancel an existing appointment",
-    "search_history": "search older conversation history for something the customer referred to",
-}
-if (HERE / "data" / "tool_notes.json").exists():
-    TOOL_NOTES = json.loads((HERE / "data" / "tool_notes.json").read_text())
 TOOL_LIST = "\n".join(f"- {t}: {TOOL_NOTES[t]}" for t in TOOLS)
 
 CONDENSE = f"""Below are a car dealership's instructions for its AI texting assistant. The assistant can call these tools:

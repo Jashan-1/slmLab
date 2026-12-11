@@ -13,6 +13,24 @@ HERE = Path(__file__).parent
 TOOLS = ["escalate_to_manager", "record_customer_detail", "get_specific_date_slots", "mark_opportunity_lost",
          "snooze_contact", "book_appointment", "get_available_slots", "get_booked_slots", "dnd_opt_out",
          "note_for_staff", "update_appointment", "delete_appointment", "search_history"]
+# One line per tool, for prompts and questions; data/tool_notes.json (private, same shape) overrides it.
+TOOL_NOTES = {
+    "escalate_to_manager": "hand the conversation to a human manager",
+    "record_customer_detail": "save a fact the customer shared (vehicle, budget, timing, ...)",
+    "get_specific_date_slots": "look up open appointment times on a date the customer named",
+    "mark_opportunity_lost": "close the lead as lost (bought elsewhere, sold the car, not interested)",
+    "snooze_contact": "pause follow-ups until a later date the customer gave",
+    "book_appointment": "book an appointment at a time the customer confirmed",
+    "get_available_slots": "look up open appointment times in general",
+    "get_booked_slots": "look up the customer's existing appointments",
+    "dnd_opt_out": "stop all messages to the customer",
+    "note_for_staff": "leave an internal note for dealership staff",
+    "update_appointment": "move an existing appointment",
+    "delete_appointment": "cancel an existing appointment",
+    "search_history": "search older conversation history for something the customer referred to",
+}
+if (HERE / "data" / "tool_notes.json").exists():
+    TOOL_NOTES = json.loads((HERE / "data" / "tool_notes.json").read_text())
 # Your real split lives in splits.json (gitignored: it names real businesses); the example runs on the sample data.
 SPLITS = json.loads(next(p for p in (HERE / "splits.json", HERE / "splits.example.json") if p.exists()).read_text())
 

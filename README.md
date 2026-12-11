@@ -73,6 +73,10 @@ python score_sft.py valid                     # freeze thresholds BEFORE looking
 python score_sft.py test                      # main metric
 python score_sft.py test --instructions held_out_instructions.txt   # same, with the business's own instructions
 
+# next experiment: Unsloth decision model (not yet run)
+python decision_data.py build data/turns.jsonl            # then notebooks/train_decision_colab.ipynb on Colab
+python decision_data.py score data/decision/test_preds.jsonl
+
 # baselines: the classifiers
 python train_classifier.py examples/turns.sample.jsonl --limit 8 --epochs 1   # dry run, Qwen3-0.6B
 python train_classifier.py turns.jsonl --base LiquidAI/LFM3-1.7B --bf16       # LFM3-1.7B
@@ -110,6 +114,8 @@ The real data was real customer conversations. Neither the data nor anything tra
 | [merge_adapter.py](merge_adapter.py) | step 3: merge the adapter into the base |
 | [score_sft.py](score_sft.py) | step 4: forced scoring, frozen thresholds, held-out report |
 | [eval_sft_generate.py](eval_sft_generate.py) | optional: plain-generation eval and the format-drift count |
+| [decision_data.py](decision_data.py) | data for Unsloth's decision model (one yes/no question per tool) and scoring its test predictions |
+| [notebooks/train_decision_colab.ipynb](notebooks/train_decision_colab.ipynb) | Unsloth `FastDecisionModel` on Qwen3.5: one forward pass for all 13 tools, calibrated on valid |
 | [train_classifier.py](train_classifier.py) | the multi-label classifier baselines (Qwen3-0.6B, LFM3-1.7B) |
 | [lfm3_seqcls.py](lfm3_seqcls.py) | adds the sequence-classification class transformers lacks for LFM3 |
 | [rules.py](rules.py) | PLAN.md steps 2–3: prompts → rules blocks, hosted-model labels, agreement with production |
