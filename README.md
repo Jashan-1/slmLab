@@ -118,6 +118,8 @@ The real data was real customer conversations. Neither the data nor anything tra
 | [notebooks/train_decision_colab.ipynb](notebooks/train_decision_colab.ipynb) | Unsloth `FastDecisionModel` on Qwen3.5: one forward pass for all 13 tools, calibrated on valid |
 | [train_classifier.py](train_classifier.py) | the multi-label classifier baselines (Qwen3-0.6B, LFM3-1.7B) |
 | [lfm3_seqcls.py](lfm3_seqcls.py) | adds the sequence-classification class transformers lacks for LFM3 |
-| [rules.py](rules.py) | PLAN.md steps 2–3: prompts → rules blocks, hosted-model labels, agreement with production |
-| [PLAN.md](PLAN.md) | next experiment: a 0.6B classifier that reads dealership rules (not started) |
+| [evaluate.py](evaluate.py) | PLAN.md Phase 1: rotated held-out splits and the report (benchmark, median, worst dealership, cost) |
+| [rules.py](rules.py) | PLAN_RULE_READING.md steps 2–3: prompts → rules blocks, hosted-model labels, agreement with production |
+| [PLAN.md](PLAN.md) | next: evaluation across rotated held-out dealers, cost-weighted mistakes, synthetic data for rare tools |
+| [PLAN_RULE_READING.md](PLAN_RULE_READING.md) | later: a 0.6B classifier that reads dealership rules (not started) |
 | [results/](results/) | frozen thresholds and both classifiers' metrics (numbers only) |

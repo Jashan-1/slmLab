@@ -5,6 +5,7 @@ Split by business and by time, never at random: one whole business is held out f
 """
 
 import json
+import os
 import zlib
 from pathlib import Path
 
@@ -32,7 +33,17 @@ TOOL_NOTES = {
 if (HERE / "data" / "tool_notes.json").exists():
     TOOL_NOTES = json.loads((HERE / "data" / "tool_notes.json").read_text())
 # Your real split lives in splits.json (gitignored: it names real businesses); the example runs on the sample data.
-SPLITS = json.loads(next(p for p in (HERE / "splits.json", HERE / "splits.example.json") if p.exists()).read_text())
+# SPLITS=data/splits/D3.json picks a rotated split instead (evaluate.py splits).
+SPLITS = json.loads(Path(os.environ.get("SPLITS") or next(
+    p for p in (HERE / "splits.json", HERE / "splits.example.json") if p.exists())).read_text())
+# Production changed during the data window (PLAN.md): these tools are reported before/after the date separately,
+# and note_for_staff didn't exist before its date, so its labels there are masked (no loss, no metric).
+CHANGED = {"note_for_staff": "2026-11-09", "snooze_contact": "2026-11-16", "get_specific_date_slots": "2026-11-23"}
+MASKED_BEFORE = {"note_for_staff"}
+
+
+def labelled(tool: str, flush_at: str) -> bool:
+    return tool not in MASKED_BEFORE or flush_at >= CHANGED[tool]
 
 
 def split_of(row: dict) -> str:
@@ -48,7 +59,7 @@ def turns(path: str):
         if r.get("tools_prod") is None or not r["history"] or not r.get("agent_ran", True):
             continue  # agent never ran (e.g. conversation already closed): no tool choice was made
         split = split_of(r)
-        if split == "train" and zlib.crc32(r["contact_id"].encode()) % 10 == 0:
+        if split == "train" and SPLITS.get("contacts_to_val", True) and zlib.crc32(r["contact_id"].encode()) % 10 == 0:
             split = "val"  # val businesses alone have too few positives per tool; whole contacts move, test is untouched
         yield r, split
 
@@ -66,7 +77,7 @@ def context_text(r: dict) -> str:
 
 
 def earlier_text(r: dict) -> str:
-    """The contact's earlier tool calls (made under the dealership's real rules: see PLAN.md)."""
+    """The contact's earlier tool calls (made under the dealership's real rules: see PLAN_RULE_READING.md)."""
     prior = r.get("prior_tools") or {}
     done = ", ".join(f"{t} x{n} ({prior['hours_ago'][t]}h ago)" for t, n in sorted(prior.get("counts", {}).items()))
     return f"[Earlier] {prior.get('turns', 0)} agent turns; tools: {done or 'none'}"
