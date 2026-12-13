@@ -22,6 +22,17 @@ A Qwen3-0.6B classifier with one yes/no output per tool, trained on a Mac. On th
 - Elsewhere it is cautious to the point of uselessness: it rarely says yes at all.
 - That makes it a candidate "second opinion" for a single action, not a tool picker.
 
+### Hand-checking its disagreements: the second opinion is dropped
+On the held-out dealership the 0.6B disagreed with production on mark-lost 10 times. I labelled each by hand ("should this lead be marked lost?") against a rule fixed before labelling: count production's mistakes among the 8 leads production marked lost and the 0.6B didn't. 5 or more: pursue the second opinion; 2 or fewer: drop it; in between: label 20 more.
+
+| Disagreement | Production right | Production wrong |
+|---|---|---|
+| Production said lost, 0.6B said no (8) | 6 | 2 |
+| 0.6B said lost, production said no (2) | 1 | 1 |
+
+- **2 production mistakes out of 8: dropped.** Where the two disagree, production is usually the one that's right.
+- Ten hand labels are a small sample; the rule was set in advance so that a small sample still gives a decision.
+
 ### A bigger classifier: LFM3-1.7B
 Same classifier and data, with LiquidAI's LFM3-1.7B as the base instead of Qwen3-0.6B.
 - LFM3 is a hybrid: half its blocks are short convolutions, so the LoRA also covers their in/out projections.
@@ -103,9 +114,6 @@ Held-out dealership, precision/recall at thresholds frozen on validation before 
 - **Inference:** merged into bf16, converted to MLX 8-bit, scored on a Mac at about 6.4 seconds per turn.
 
 ## Next experiments
-- **Hand-label the 0.6B's 10 disagreements with production on mark-lost** (8 it missed, 2 extra), to find out who was right. Decision rule, fixed before labelling, counting production mistakes among the 8:
-  - 5 or more: pursue the second opinion.
-  - 2 or fewer: drop it.
-  - In between: label 20 more.
+- ~~Hand-label the 0.6B's 10 mark-lost disagreements~~ Done: dropped (see above).
 - Train the 4B *with* dealership instructions in the input, and check whether calibration holds.
 - Run the same rule flip on a large hosted model: does it really read "never" rules?

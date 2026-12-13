@@ -147,7 +147,7 @@ With D7 + D8 as validation, these tools have ≥30 positives: escalation (152), 
 14. **Optional:** the synthetic set holds no customer data, so it can be published here.
 
 ## Also
-15. **Hand-label the 10 mark-lost disagreements**, with the decision rule already written in [RESULTS.md](RESULTS.md).
+15. ~~**Hand-label the 10 mark-lost disagreements**~~ **Done 2026-12-13:** production made 2 mistakes among the 8, so under the rule in [RESULTS.md](RESULTS.md) the mark-lost second opinion is dropped.
 16. **Production's eval suite** (private repo): add "don't escalate" scenarios and an unneeded-escalation count next to pass rate.
 17. **Later:** [PLAN_RULE_READING.md](PLAN_RULE_READING.md), a 0.6B that reads dealership rules. Run it on the Phase 1 evaluation.
 
