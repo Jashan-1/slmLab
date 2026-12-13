@@ -99,6 +99,8 @@ With D7 + D8 as validation, these tools have ≥30 positives: escalation (152), 
 
 **Step 5 input:** as in the earlier runs, history + `[Plan]` + `[Earlier]` (`--context plan`), so D2 compares with the old 98 / 93. The router's share of mark-lost is the reference line below.
 
+**Step 5 training:** 2 epochs per split (`--epochs 2`; both earlier classifier runs picked epoch 2 of 3). The epoch with the lower validation loss is kept, as before. Order: D2, D1, D3, D4, D5; D6–D8 later.
+
 **Report** (`python evaluate.py report ...`), per tool, escalation first:
 - the benchmark (D2), precision / recall / positives;
 - the median precision and median recall across the held-out dealerships;
