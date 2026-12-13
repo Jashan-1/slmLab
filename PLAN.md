@@ -125,6 +125,7 @@ With D7 + D8 as validation, these tools have ≥30 positives: escalation (152), 
      - **mark-lost** reaches ≥95% precision and ≥88% recall at the median;
      - the worst dealership still reaches ≥90% precision.
    - Cost: about 7 hours per split on the Mac for full data. Train on a sample if that's too slow.
+   - **Update Dec 14:** step 15 dropped the second opinion, so step 5 now only answers whether calibration holds on unseen dealerships.
 6. **Decision model on Colab** ([notebooks/train_decision_colab.ipynb](notebooks/train_decision_colab.ipynb)): the fixed benchmark first, then 2 rotated dealerships if it looks promising.
 7. **The fine-tuned 4B stays closed.** Retraining it isn't worth the compute.
 
