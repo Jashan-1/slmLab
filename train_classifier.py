@@ -2,8 +2,8 @@
 on a Mac (MPS) or CPU.
 
 Labels: the tools production's agent called on the turn ([] = reply only). Input: history + plan, left-truncated.
-Per tool, the threshold is picked on validation for TARGET_PRECISION, so it only claims a tool when very likely right;
-tools with too few training examples are never claimed. The test split is scored once, at the end.
+Per tool, the threshold is frozen on validation by the rules pre-registered in PLAN.md (see pick_thresholds).
+The test split is scored once, at the end. Rotated splits: SPLITS=data/splits/D2.json ... --run-dir runs/D2.
 
     python train_classifier.py examples/turns.sample.jsonl [--epochs 3] [--limit 40 --epochs 1]
     python train_classifier.py turns.jsonl --base LiquidAI/LFM3-1.7B --bf16
@@ -20,28 +20,30 @@ import torch
 from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
 
-from common import HERE, SPLITS, TOOLS, context_text, earlier_text, history_text, turns
+from common import COSTS, HERE, SPLITS, TOOLS, context_text, earlier_text, history_text, labelled, turns
 
 BASE = "Qwen/Qwen3-0.6B"
 DEVICE = "mps" if torch.backends.mps.is_available() else "cpu"
 # Micro-batch 2 x accumulation 8 = 16; bigger micro-batches pushed an 18 GB Mac into swap.
 MAX_LEN, MICRO_BATCH, ACCUM, LR = 768, 2, 8, 2e-4
-MIN_POSITIVES = 200  # in train; rarer tools get no threshold, so the small model never claims them
+MIN_VAL_POSITIVES = 30  # fewer validation positives: no tuned threshold, 0.5
 TARGET_PRECISION = 0.95
+COST_TUNED = ("escalate_to_manager", "mark_opportunity_lost")  # the two tools with staff-minute costs
 POS_WEIGHT = 5.0  # each tool is rare next to "reply only"
 # LFM3 is half short-conv blocks: adapt their in/out projections too, not just its attention layers.
 LORA_TARGETS = {"qwen": ["q_proj", "k_proj", "v_proj", "o_proj"],
                 "lfm3": ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj", "out_proj"]}
 
 
-CONTEXT = {"plan": context_text, "earlier": earlier_text, "none": lambda r: ""}  # PLAN.md step 0: baselines without [Plan]
+CONTEXT = {"plan": context_text, "earlier": earlier_text, "none": lambda r: ""}  # PLAN_RULE_READING.md step 0: baselines without [Plan]
 
 
 def load(path: str, context: str = "plan") -> dict:
     splits = {"train": [], "val": [], "test": []}
     for r, split in turns(path):
         splits[split].append({"log_id": r["log_id"], "location_id": r["location_id"], "text": (history_text(r["history"]) + "\n" + CONTEXT[context](r)).rstrip(),
-                              "labels": [float(t in set(r["tools_prod"])) for t in TOOLS]})
+                              # -1 = masked: the tool didn't exist yet (PLAN.md), so no loss and no metric
+                              "labels": [float(t in r["tools_prod"]) if labelled(t, r["flush_at"]) else -1.0 for t in TOOLS]})
     return splits
 
 
@@ -53,10 +55,17 @@ def wilson(k: int, n: int) -> list:
     return [round((centre - half) / (1 + z * z / n), 3), round((centre + half) / (1 + z * z / n), 3)]
 
 
+def masked_bce(loss_fn, logits, labels):
+    """BCE over the labels that exist; masked (-1) entries add nothing."""
+    keep = (labels >= 0).float()
+    return (loss_fn(logits, labels.clamp(min=0)) * keep).sum() / keep.sum().clamp(min=1)
+
+
 def at_threshold(probs: list, labels: list, t: float) -> dict:
-    tp = sum(p >= t and y for p, y in zip(probs, labels))
-    fp = sum(p >= t and not y for p, y in zip(probs, labels))
-    fn = sum(p < t and y for p, y in zip(probs, labels))
+    pairs = [(p, y) for p, y in zip(probs, labels) if y >= 0]  # masked labels (-1) count nowhere
+    tp = sum(p >= t and y for p, y in pairs)
+    fp = sum(p >= t and not y for p, y in pairs)
+    fn = sum(p < t and y for p, y in pairs)
     return {"threshold": t, "tp": tp, "false_yes": fp, "missed_yes": fn, "precision": tp / (tp + fp) if tp + fp else 1.0,
             "precision_ci95": wilson(tp, tp + fp), "recall": tp / (tp + fn) if tp + fn else 0.0}
 
@@ -82,25 +91,39 @@ def predict(model, tokenizer, rows: list, loss_fn) -> tuple:
     probs, loss_sum = [None] * len(rows), 0.0
     for idx, enc, labels in batches(rows, tokenizer, shuffle=False):
         logits = model(**enc).logits.float()
-        loss_sum += loss_fn(logits, labels).item() * len(idx)
+        loss_sum += masked_bce(loss_fn, logits, labels).item() * len(idx)
         for i, p in zip(idx, torch.sigmoid(logits).tolist()):
             probs[i] = p
     return probs, loss_sum / len(rows)
 
 
 def at_recall(probs: list, rows: list, k: int, target: float = 0.7) -> dict:
-    """Tool k at the highest threshold that still reaches the target recall (PLAN.md criterion 2)."""
+    """Tool k at the highest threshold that still reaches the target recall (PLAN_RULE_READING.md criterion 2)."""
     p, y = [x[k] for x in probs], [r["labels"][k] for r in rows]
     return next((c for c in (at_threshold(p, y, t / 100) for t in range(99, 0, -1)) if c["recall"] >= target), None)
 
 
-def pick_thresholds(probs: list, rows: list, trainable: list) -> dict:
-    """Per tool: highest recall with precision >= TARGET_PRECISION on validation; None = never claim it."""
+def f1(c: dict) -> float:
+    return 2 * c["tp"] / (2 * c["tp"] + c["false_yes"] + c["missed_yes"]) if c["tp"] else 0.0
+
+
+def pick_thresholds(probs: list, rows: list) -> dict:
+    """PLAN.md pre-registration, per tool on validation: under 30 positives -> 0.5; escalation and mark-lost -> lowest
+    staff-minute cost; the rest -> highest recall at >= TARGET_PRECISION, else best F1 (pos_weight makes 0.5 over-claim)."""
     out = {}
     for k, tool in enumerate(TOOLS):
         p, y = [x[k] for x in probs], [r["labels"][k] for r in rows]
-        ok = [c for c in (at_threshold(p, y, t / 100) for t in range(30, 100)) if c["precision"] >= TARGET_PRECISION and c["tp"]]
-        out[tool] = max(ok, key=lambda c: (c["recall"], -c["threshold"])) if ok and tool in trainable else None
+        grid = [at_threshold(p, y, t / 100) for t in range(1, 100)]
+        if sum(v > 0 for v in y) < MIN_VAL_POSITIVES:
+            c, rule = at_threshold(p, y, 0.5), "under 30 positives: 0.5"
+        elif tool in COST_TUNED:
+            cost = lambda c: c["false_yes"] * COSTS[(tool, "fp")] + c["missed_yes"] * COSTS[(tool, "fn")]
+            c, rule = min(grid, key=lambda c: (cost(c), -c["threshold"])), "lowest staff-minutes"
+        else:
+            ok = [c for c in grid if c["precision"] >= TARGET_PRECISION and c["tp"]]
+            c, rule = ((max(ok, key=lambda c: (c["recall"], -c["threshold"])), f"recall at {TARGET_PRECISION:.0%} precision")
+                       if ok else (max(grid, key=lambda c: (f1(c), c["threshold"])), "best F1"))
+        out[tool] = {**c, "rule": rule}
     return out
 
 
@@ -121,9 +144,8 @@ def main():
     data = load(args.turns, args.context)
     if args.limit:
         data = {k: v[:args.limit] for k, v in data.items()}
-    positives = {t: int(sum(r["labels"][k] for r in data["train"])) for k, t in enumerate(TOOLS)}
-    trainable = [t for t in TOOLS if positives[t] >= (1 if args.limit else MIN_POSITIVES)]
-    print({k: len(v) for k, v in data.items()}, "train positives", positives, "\nmay claim:", trainable, flush=True)
+    positives = {t: sum(r["labels"][k] > 0 for r in data["train"]) for k, t in enumerate(TOOLS)}
+    print({k: len(v) for k, v in data.items()}, "train positives", positives, flush=True)
 
     lfm3 = "lfm3" in args.base.lower()
     if lfm3:
@@ -141,14 +163,14 @@ def main():
     steps = args.epochs * math.ceil(len(data["train"]) / MICRO_BATCH / ACCUM)
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LR, weight_decay=0.01)
     scheduler = get_linear_schedule_with_warmup(optimizer, int(0.05 * steps), steps)
-    loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=torch.full((len(TOOLS),), POS_WEIGHT, device=DEVICE))
+    loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=torch.full((len(TOOLS),), POS_WEIGHT, device=DEVICE), reduction="none")
     run_dir.mkdir(parents=True, exist_ok=True)
     history, started = [], time.time()
 
     for epoch in range(1, args.epochs + 1):
         model.train()
         for n, (_, enc, labels) in enumerate(batches(data["train"], tokenizer, shuffle=True), 1):
-            loss = loss_fn(model(**enc).logits.float(), labels)
+            loss = masked_bce(loss_fn, model(**enc).logits.float(), labels)
             (loss / ACCUM).backward()
             if n % ACCUM == 0:
                 optimizer.step()
@@ -157,13 +179,13 @@ def main():
             if n % 100 == 0:
                 print(f"epoch {epoch} batch {n} loss {loss.item():.4f} {(time.time() - started) / 60:.1f} min", flush=True)
         probs, val_loss = predict(model, tokenizer, data["val"], loss_fn)
-        thresholds = pick_thresholds(probs, data["val"], trainable)
+        thresholds = pick_thresholds(probs, data["val"])
         model.save_pretrained(run_dir / f"epoch_{epoch}")
         escalation = at_recall(probs, data["val"], TOOLS.index("escalate_to_manager"))
         history.append({"epoch": epoch, "val_loss": val_loss, "thresholds": thresholds, "escalation_at_70_recall": escalation})
         print(f"epoch {epoch}: escalation at 70% recall {escalation}", flush=True)
-        print(f"epoch {epoch}: val loss {val_loss:.4f}, val recall at {TARGET_PRECISION:.0%} precision "
-              f"{ {t: round(c['recall'], 2) for t, c in thresholds.items() if c} }", flush=True)
+        print(f"epoch {epoch}: val loss {val_loss:.4f}, val precision/recall "
+              f"{ {t: (round(c['precision'], 2), round(c['recall'], 2), c['rule']) for t, c in thresholds.items()} }", flush=True)
 
     chosen = min(history, key=lambda h: h["val_loss"])
     model.load_adapter(str(run_dir / f"epoch_{chosen['epoch']}"), adapter_name="chosen")
@@ -172,20 +194,35 @@ def main():
     test = {}
     for k, tool in enumerate(TOOLS):
         y, t = [r["labels"][k] for r in data["test"]], chosen["thresholds"][tool]
-        test[tool] = {"positives": int(sum(y)), **(at_threshold([x[k] for x in probs], y, t["threshold"]) if t else {"claimed": "never"})}
+        test[tool] = {"positives": sum(v > 0 for v in y), **(at_threshold([x[k] for x in probs], y, t["threshold"]) if t else {"claimed": "never"})}
         print(f"{tool:26} {test[tool]}")
-    # PLAN.md criterion 2: held-out business only, at the threshold that reached 70% recall on validation
+    # PLAN_RULE_READING.md criterion 2: held-out business only, at the threshold that reached 70% recall on validation
     k, esc = TOOLS.index("escalate_to_manager"), chosen["escalation_at_70_recall"]
     held = [i for i, r in enumerate(data["test"]) if r["location_id"] in SPLITS["test_locations"]]
     if esc and held:
         test["escalation_held_out_at_val_70_recall"] = at_threshold(
             [probs[i][k] for i in held], [data["test"][i]["labels"][k] for i in held], esc["threshold"])
         print("escalation, held-out business, frozen 70%-recall threshold:", test["escalation_held_out_at_val_70_recall"])
+    with open(run_dir / "test_preds.jsonl", "w") as f:  # input to evaluate.py report: decisions at frozen thresholds
+        for r, p in zip(data["test"], probs):
+            f.write(json.dumps({"log_id": r["log_id"], "probs": [round(x, 4) for x in p],
+                                "yes": [t for k, t in enumerate(TOOLS) if chosen["thresholds"][t] and p[k] >= chosen["thresholds"][t]["threshold"]]}) + "\n")
     (run_dir / "metrics.json").write_text(json.dumps({"base": args.base, "bf16": args.bf16, "context": args.context, "tools": TOOLS, "history": history,
                                                       "chosen_epoch": chosen["epoch"], "test": test}, indent=2))
 
 
 if __name__ == "__main__":
     assert at_threshold([0.9, 0.2], [1, 0], 0.5)["precision"] == 1.0
+    assert at_threshold([0.9, 0.9, 0.2], [1, -1, 0], 0.5)["false_yes"] == 0  # masked label: not a false yes
+    assert at_threshold([0.9], [-1], 0.5)["tp"] == 0  # all masked
+    rows = [{"labels": [0.0 if t == "search_history" else float(i < 40) for t in TOOLS]} for i in range(100)]
+    th = pick_thresholds([[0.9 if i < 40 else 0.1] * len(TOOLS) for i in range(100)], rows)
+    assert th["escalate_to_manager"]["rule"] == "lowest staff-minutes" and th["escalate_to_manager"]["false_yes"] == 0
+    assert th["book_appointment"]["rule"] == "recall at 95% precision" and th["book_appointment"]["recall"] == 1.0
+    assert th["search_history"]["rule"] == "under 30 positives: 0.5"
+    noisy = pick_thresholds([[0.9 if i < 60 else 0.1] * len(TOOLS) for i in range(100)], rows)  # 40 right, 20 false yes
+    assert noisy["book_appointment"]["rule"] == "best F1"
+    bce = torch.nn.BCEWithLogitsLoss(reduction="none")
+    assert torch.isclose(masked_bce(bce, torch.tensor([[2.0, -9.0]]), torch.tensor([[1.0, -1.0]])), bce(torch.tensor([2.0]), torch.tensor([1.0]))[0])
     assert at_recall([[0.9], [0.6], [0.2]], [{"labels": [1]}, {"labels": [0]}, {"labels": [1]}], 0, 0.5)["threshold"] == 0.9
     main()

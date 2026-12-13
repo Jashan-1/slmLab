@@ -90,7 +90,14 @@ Built by [evaluate.py](evaluate.py). Dealerships are named by size rank; the ran
 - D3's data ends 2026-11-11 (all before the memory layer); D7's starts 2026-11-03.
 - "Prompt today" is the current prompt's length. Which version was in force for each turn isn't logged, so treat it as approximate.
 
-**Thresholds:** frozen on the split's **validation dealerships only**, on their turns before the time cut. Today's code also moves 10% of training contacts into validation; rotated splits don't. A tool with fewer than 30 positives there gets no tuned threshold (0.5). With D7 + D8 that covers escalation (152), record_customer_detail (123), date slots (105), mark-lost (49), snooze (44), booking (35), booked slots (30) and note_for_staff (39).
+**Thresholds:** frozen on the split's **validation dealerships only**, on their turns before the time cut. Today's code also moves 10% of training contacts into validation; rotated splits don't. Per tool, on a 0.01 grid:
+- **fewer than 30 validation positives:** 0.5;
+- **escalate_to_manager and mark_opportunity_lost:** the threshold with the lowest validation staff-minute cost (costs below);
+- **every other tool:** the highest recall at ≥95% precision; if no threshold reaches 95%, the best F1. Not 0.5: with pos_weight 5, 0.5 over-claims.
+
+With D7 + D8 as validation, these tools have ≥30 positives: escalation (152), record_customer_detail (123), date slots (105), mark-lost (49), snooze (44), booking (35), booked slots (30) and note_for_staff (39).
+
+**Step 5 input:** as in the earlier runs, history + `[Plan]` + `[Earlier]` (`--context plan`), so D2 compares with the old 98 / 93. The router's share of mark-lost is the reference line below.
 
 **Report** (`python evaluate.py report ...`), per tool, escalation first:
 - the benchmark (D2), precision / recall / positives;
@@ -103,6 +110,8 @@ Built by [evaluate.py](evaluate.py). Dealerships are named by size rank; the ran
 **Reference, no training:** production's own router plan as a predictor (`python evaluate.py plan`). Its `closing_action` names mark-lost with 100% precision at every dealership; median recall is 49% (worst 24%, D6), and 94–100% at D5, D7 and D8. That is what `[Plan]` in the input gives a model for free.
 
 **Costs** (staff-minutes per mistake, written-down guesses, fixed 2026-12-13): unneeded escalation **3**, missed escalation **20**, wrong "lost" **60**, missed "lost" **2**. The report shows them as staff-minutes per 1,000 messages.
+- **The cost column covers only escalation and mark-lost.** Other tools' mistakes aren't in it.
+- **Escalating on every turn beats never escalating** whenever the escalation rate is above 3 / (3 + 20) ≈ 13%. Production's is ~16%. So cost is read alongside precision, never alone.
 
 **Success rules:** as written in Phase 2 (step 5) and Phase 3 (step 12), unchanged.
 

@@ -1,4 +1,4 @@
-"""PLAN.md steps 2-3: dealership prompts -> short rules blocks, a hosted model labels turns given those rules,
+"""PLAN_RULE_READING.md steps 2-3: dealership prompts -> short rules blocks, a hosted model labels turns given those rules,
 and the labels are scored against production's choices (the labeller ceiling, criterion 5).
 
 Runs through Amazon Bedrock with your AWS credentials (the same account production uses). Everything it reads and

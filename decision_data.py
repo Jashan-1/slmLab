@@ -63,7 +63,7 @@ def main():
     b = sub.add_parser("build")
     b.add_argument("turns")
     b.add_argument("--train-rows", type=int, default=4000, help="random sample; free Colab sessions are time-limited, start small")
-    b.add_argument("--no-plan", action="store_true", help="leave out production's plan, which leaks its decision (PLAN.md)")
+    b.add_argument("--no-plan", action="store_true", help="leave out production's plan, which leaks its decision (PLAN_RULE_READING.md)")
     s = sub.add_parser("score")
     s.add_argument("preds")
     args = parser.parse_args()

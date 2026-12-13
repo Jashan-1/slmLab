@@ -16,15 +16,10 @@ import collections
 import json
 import statistics
 
-from common import CHANGED, HERE, MASKED_BEFORE, SPLITS, TOOLS, labelled, turns
+from common import CHANGED, COSTS, HERE, MASKED_BEFORE, SPLITS, TOOLS, labelled, turns
 
 OUT = HERE / "data" / "splits"
 MIN_TURNS, MIN_LOST = 450, 20  # big enough to be held out (PLAN.md "The data today")
-# PLAN.md step 3: cost of one mistake in staff-minutes, written-down guesses fixed before any run (2026-12-13)
-COSTS = {("escalate_to_manager", "fp"): 3,     # unneeded escalation
-         ("escalate_to_manager", "fn"): 20,    # missed escalation
-         ("mark_opportunity_lost", "fp"): 60,  # wrong "lost": a live lead dropped
-         ("mark_opportunity_lost", "fn"): 2}   # missed "lost": follow-ups to someone who already sold
 ORDER = ["escalate_to_manager"] + [t for t in TOOLS if t != "escalate_to_manager"]
 
 
