@@ -68,6 +68,22 @@ The same 0.6B classifier was retrained five times. Each run held out a different
 
 - **Mark-lost passes all three pre-registered success thresholds so far:** median precision ≥95%, median recall ≥88%, worst precision ≥90% (D1, 94%). Provisional: 5 of the 8 splits; D6–D8 have not been run.
 - **Precision carries over to unseen dealerships; recall less so.** On D4 the cost rule chose a 0.95 threshold, and recall fell to 69%.
+- **Why D4's recall fell (44 missed turns, all on D4's own traffic; none in the last week):**
+  - It is the threshold, not the reading. 37 of the 44 are plain "already sold / traded it / kept it" replies, and 28 scored 0.80–0.95, just under the cutoff. At D3's threshold (0.85) D4 recall would be 87%; at 0.80, 89%.
+  - The threshold came from a tie. On validation (49 positives) a whole range of thresholds scored 100% precision and the same cost, and the pre-registered tie-break takes the highest.
+  - The model leans on production's plan. The plan named mark-lost for 2 of the 44 misses, against 101 of the 142 hits.
+  - 7 of the 44 have no obvious reason in the last message (a bare "No", "??", "Thanks", a number, a photo, a complaint about repeat texts).
+- **Escalation cost, staff-minutes per 1,000 turns** (escalation only; production scores 0 by definition, since its choices are the labels):
+
+  | Held out | Escalation rate | Model | Escalate everything | Never escalate |
+  |---|---|---|---|---|
+  | D2 | 16% | 1,357 | 2,520 | 3,201 |
+  | D1 | 17% | 1,888 | 2,494 | 3,375 |
+  | D3 | 25% | 1,421 | 2,250 | 5,002 |
+  | D4 | 11% | 1,218 | 2,681 | 2,126 |
+  | D5 | 12% | 1,620 | 2,654 | 2,305 |
+
+  The model is cheaper than escalate-everything on every split, by 24%–55%, despite its 20%–56% precision.
 - **The router alone is sometimes better.** Production's own plan marks lost at 100% precision; on D5 it also reaches 94% recall, ahead of the model.
 - **Escalation calibration does not carry over.** A threshold frozen at 70% validation recall gave 58%–81% on the held-out dealerships. With the cost-tuned threshold, escalation costs less than never escalating on every split, at 20%–56% precision. Always escalating costs about 2,600 staff-min per 1k turns on D2.
 - **Other tools, median P / R:**
