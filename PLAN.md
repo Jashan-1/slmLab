@@ -138,6 +138,7 @@ With D7 + D8 as validation, these tools have ≥30 positives: escalation (152), 
    - The frequent tools stay real-only.
    - **Not equal amounts per tool:** that would teach false base rates, and the model would call rare tools far too often.
    - search_history is left out: it has 1 real example and none in valid or test, so a gain could never be measured.
+   - **Done Dec 15:** `gen_synthetic.py` (Bedrock Haiku) wrote 902 rows to `data/synthetic/synthetic.jsonl` for about $0.21 at list price: update_appointment 272, delete_appointment 271, get_booked_slots 142, dnd_opt_out 124, get_available_slots 93. Rows have location "synthetic" and always land in train; validation and test stay real.
 9. **Generate from scratch:** made-up customers and cars, never rewritten real messages, so no customer data goes to the generator.
 10. **Hand-check about 50** generated conversations. They should read like real texts, not tidy textbook cases. If they don't, fix the generator prompt and regenerate.
 11. **Synthetic data is for training only.** Validation, calibration and test stay 100% real.
