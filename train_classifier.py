@@ -21,6 +21,7 @@ from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
 
 from common import COSTS, HERE, SPLITS, TOOLS, context_text, earlier_text, history_text, labelled, turns
+from gen_synthetic import TARGETS
 
 BASE = "Qwen/Qwen3-0.6B"
 DEVICE = "mps" if torch.backends.mps.is_available() else "cpu"
@@ -42,9 +43,14 @@ def load(path: str, context: str = "plan") -> dict:
     splits = {"train": [], "val": [], "test": []}
     for r, split in turns(path):
         splits[split].append({"log_id": r["log_id"], "location_id": r["location_id"], "text": (history_text(r["history"]) + "\n" + CONTEXT[context](r)).rstrip(),
-                              # -1 = masked: the tool didn't exist yet (PLAN.md), so no loss and no metric
-                              "labels": [float(t in r["tools_prod"]) if labelled(t, r["flush_at"]) else -1.0 for t in TOOLS]})
+                              "labels": labels(r)})
     return splits
+
+
+def labels(r: dict) -> list:
+    """-1 = masked, no loss and no metric: the tool didn't exist yet, or the row is synthetic and the tool isn't one it
+    was generated for (its yes and no labels there are made up; PLAN.md step 8)."""
+    return [float(t in r["tools_prod"]) if labelled(t, r["flush_at"]) and (t in TARGETS or not r.get("synthetic")) else -1.0 for t in TOOLS]
 
 
 def wilson(k: int, n: int) -> list:
@@ -213,6 +219,7 @@ def main():
 
 if __name__ == "__main__":
     assert at_threshold([0.9, 0.2], [1, 0], 0.5)["precision"] == 1.0
+    assert [labels({"synthetic": True, "tools_prod": ["update_appointment"], "flush_at": "2026-11-25"})[TOOLS.index(t)] for t in ("escalate_to_manager", "update_appointment")] == [-1, 1]  # synthetic: only the 5 targets train
     assert at_threshold([0.9, 0.9, 0.2], [1, -1, 0], 0.5)["false_yes"] == 0  # masked label: not a false yes
     assert at_threshold([0.9], [-1], 0.5)["tp"] == 0  # all masked
     rows = [{"labels": [0.0 if t == "search_history" else float(i < 40) for t in TOOLS]} for i in range(100)]
