@@ -69,7 +69,8 @@ The same 0.6B classifier was retrained five times. Each run held out a different
 - **Mark-lost passes all three pre-registered success thresholds so far:** median precision ≥95%, median recall ≥88%, worst precision ≥90% (D1, 94%). Provisional: 5 of the 8 splits; D6–D8 have not been run.
 - **Precision carries over to unseen dealerships; recall less so.** On D4 the cost rule chose a 0.95 threshold, and recall fell to 69%.
 - **Why D4's recall fell (44 missed turns, all on D4's own traffic; none in the last week):**
-  - It is the threshold, not the reading. 37 of the 44 are plain "already sold / traded it / kept it" replies, and 28 scored 0.80–0.95, just under the cutoff. At D3's threshold (0.85) D4 recall would be 87%; at 0.80, 89%.
+  - It is the threshold, not the reading. 37 of the 44 are plain "already sold / traded it / kept it" replies, and 28 scored 0.80–0.95, just under the cutoff.
+  - *Sensitivity, post hoc (thresholds picked after seeing test results, so not a reported result):* D4 recall would be 87% at 0.85 (D3's threshold) and 89% at 0.80. The reported D4 figure stays 69%.
   - The threshold came from a tie. On validation (49 positives) a whole range of thresholds scored 100% precision and the same cost, and the pre-registered tie-break takes the highest.
   - The model leans on production's plan. The plan named mark-lost for 2 of the 44 misses, against 101 of the 142 hits.
   - 7 of the 44 have no obvious reason in the last message (a bare "No", "??", "Thanks", a number, a photo, a complaint about repeat texts).

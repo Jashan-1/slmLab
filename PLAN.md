@@ -127,6 +127,7 @@ With D7 + D8 as validation, these tools have ≥30 positives: escalation (152), 
    - Cost: about 7 hours per split on the Mac for full data. Train on a sample if that's too slow.
    - **Update Dec 14:** step 15 dropped the second opinion, so step 5 now only answers whether calibration holds on unseen dealerships.
    - **Update Dec 15:** D6–D8 are not run. They are too small to judge: 46, 30 and 22 held-out mark-lost turns, so one or two misses move recall by several points. Step 5 is judged on D1–D5 (results in RESULTS.md).
+   - **Rule change, Dec 15, future runs only:** when thresholds tie on validation, take the lowest tied threshold (most recall at the same validation precision and cost). Reason: the highest-tie choice cost D4 22 points of recall. Step 5 results stay as reported under the old rule.
 6. **Decision model on Colab** ([notebooks/train_decision_colab.ipynb](notebooks/train_decision_colab.ipynb)): the fixed benchmark first, then 2 rotated dealerships if it looks promising.
 7. **The fine-tuned 4B stays closed.** Retraining it isn't worth the compute.
 
