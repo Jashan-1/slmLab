@@ -54,6 +54,28 @@ Whole test split (held-out business plus last week), precision / recall:
 - **Still not a tool picker.** Escalation, the most frequent tool, stays near zero recall.
 - The bigger base buys recall on medium-difficulty tools, not on the hard judgment calls.
 
+### Rotated held-out dealerships: does calibration hold? (PLAN.md step 5)
+The same 0.6B classifier was retrained five times. Each run held out a different large dealership (D1–D5, ranked by size; D2 is the main test above). Thresholds were frozen on two other dealerships' turns before any test result was seen, using the rules pre-registered in PLAN.md (mark-lost and escalation: lowest staff-minute cost). Settings: 2 epochs, bf16 base weights, about 34.5 h in total on the Mac. Held-out dealership turns only; the last-week split is reported separately by `evaluate.py`.
+
+| Held out | mark-lost P / R | escalation P / R | staff-min / 1k turns | router alone, mark-lost P / R |
+|---|---|---|---|---|
+| D2 (main test) | 98 / 88 | 33 / 83 | 1,412 | 100 / 45 |
+| D1 | 94 / 91 | 28 / 72 | 2,072 | |
+| D3 | 96 / 96 | 56 / 81 | 1,727 | |
+| D4 | 96 / 69 | 22 / 89 | 1,376 | 100 / 42 |
+| D5 | 97 / 92 | 20 / 74 | 1,720 | 100 / 94 |
+| **Median** | **96 / 91** | 28 / 81 | | median of all 8: 100 / 49 |
+
+- **Mark-lost passes all three pre-registered success thresholds so far:** median precision ≥95%, median recall ≥88%, worst precision ≥90% (D1, 94%). Provisional: 5 of the 8 splits; D6–D8 have not been run.
+- **Precision carries over to unseen dealerships; recall less so.** On D4 the cost rule chose a 0.95 threshold, and recall fell to 69%.
+- **The router alone is sometimes better.** Production's own plan marks lost at 100% precision; on D5 it also reaches 94% recall, ahead of the model.
+- **Escalation calibration does not carry over.** A threshold frozen at 70% validation recall gave 58%–81% on the held-out dealerships. With the cost-tuned threshold, escalation costs less than never escalating on every split, at 20%–56% precision. Always escalating costs about 2,600 staff-min per 1k turns on D2.
+- **Other tools, median P / R:**
+  - snooze after Nov 16: 98 / 71;
+  - opt-out: 85 / 89;
+  - note_for_staff: 3 / 86 (unusable);
+  - date slots, customer details and booked slots stay below 20% recall.
+
 ## What didn't: a 4B model as a general tool picker
 Qwen3.5-4B, LoRA fine-tuned to answer `tool: yes|no` for all 13 tools.
 
@@ -115,5 +137,6 @@ Held-out dealership, precision/recall at thresholds frozen on validation before 
 
 ## Next experiments
 - ~~Hand-label the 0.6B's 10 mark-lost disagreements~~ Done: dropped (see above).
+- Run the last three rotated splits (D6–D8) to finish step 5.
 - Train the 4B *with* dealership instructions in the input, and check whether calibration holds.
 - Run the same rule flip on a large hosted model: does it really read "never" rules?
