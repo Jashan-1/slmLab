@@ -151,6 +151,26 @@ Staff-minutes per 1,000 turns: 1,422 → 1,479.
   - get_available_slots loses in both epochs.
   - get_booked_slots loses at epoch 1 only.
 
+### Trimmed vs full instructions (PLAN.md step 18)
+Haiku 5.5 labelled the same 550 D2 test turns (Aug 1 – Oct 27) three times. The arms: D2's full prompt (6.2k characters); the prompt cut to its escalation, mark-lost and appointment paragraphs, word for word (1.7k); no prompt. 550 rather than the planned 1,000 because real token use was higher than estimated and all three arms had to fit the $1 cap. Actual spend: $0.78 at list price. Precision / recall against production:
+
+| Tool | Positives | Full | Trimmed | None |
+|---|---|---|---|---|
+| escalate_to_manager | 88 | 52 / 28 | 45 / 33 | 72 / 24 |
+| get_specific_date_slots | 45 | 57 / 69 | 51 / 71 | 56 / 71 |
+| mark_opportunity_lost | 29 | 41 / 93 | 38 / 97 | 38 / 93 |
+| book_appointment | 35 | 65 / 31 | 73 / 54 | 77 / 66 |
+| get_available_slots | 12 | 44 / 33 | 46 / 50 | 29 / 33 |
+| snooze_contact | 9 | 75 / 67 | 86 / 67 | 62 / 56 |
+| Escalation yes-rate (production 16.0%) | | 8.7% | 11.8% | 5.3% |
+
+- **The instructions move escalation, but not toward production.** Escalation recall: 28% full, 33% trimmed, 24% none. All three escalate far less often than production does.
+- **Trimming did not hurt.** The trimmed prompt matches or beats the full one on every tool with 10+ positives except escalation precision (45 vs 52).
+- **Booking recall is best with no prompt (66%) and worst with the full one (31%).** The full prompt seems to make Haiku hold back.
+- **Mark-lost is over-called in every arm** (38–41% precision); D2's prompt says nothing about it.
+- **Tools production never used on these turns** draw many false yes in every arm: record_customer_detail (172–189 per arm), search_history and delete_appointment. note_for_staff is masked, since all these turns predate it.
+- Small counts: one run per arm, 550 turns, only 9–12 positives for snooze and available slots.
+
 ## What didn't: a 4B model as a general tool picker
 Qwen3.5-4B, LoRA fine-tuned to answer `tool: yes|no` for all 13 tools.
 

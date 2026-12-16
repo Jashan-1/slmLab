@@ -9,6 +9,9 @@ writes is private and lives in data/ (gitignored).
     python rules.py label turns.jsonl --split test --full-prompts data/prompts.json --out data/labels/ceiling_full.jsonl
     python rules.py agree data/labels/ceiling_block.jsonl
 
+label keeps a running cost estimate at list price in --spend-file, shared by every run that uses the same file, and
+stops starting new calls once the total reaches --budget.
+
 prompts.json: {"<location_id>": "<the dealership's full prompt>"}. data/tool_notes.json (optional, same shape per
 tool) replaces the generic tool descriptions below; production's own descriptions should agree better.
 """
@@ -21,6 +24,9 @@ from pathlib import Path
 from anthropic import AnthropicBedrock
 
 from common import HERE, TOOL_NOTES, TOOLS, earlier_text, history_text, report, turns
+from gen_synthetic import cost  # Haiku list price per token
+
+MARGIN = 0.01  # $ left for calls already in flight when the cap is reached (8 workers x ~$0.0005)
 
 MODEL = "global.anthropic.claude-haiku-5-5"  # the Bedrock id production logs for Haiku
 RULES_DIR = HERE / "data" / "rules"
@@ -67,29 +73,46 @@ def condense(client, args):
         print(location, "missing:", missing_tools(block) or "none")
 
 
+def can_start(spent: list, budget: float) -> bool:
+    return cost(spent) + MARGIN < budget
+
+
 def label(client, args):
     full = json.loads(Path(args.full_prompts).read_text()) if args.full_prompts else None
-    out = Path(args.out)
+    out, ledger = Path(args.out), Path(args.spend_file)
     out.parent.mkdir(parents=True, exist_ok=True)
     done = {json.loads(line)["log_id"] for line in open(out)} if out.exists() else set()  # resume after a crash
-    rows = [r for r, split in turns(args.turns) if split == args.split and r["log_id"] not in done][:args.limit]
+    rows = [r for r, split in turns(args.turns) if split == args.split and r["log_id"] not in done
+            and (full is None or r["location_id"] in full)][:args.limit]
+    spent = json.loads(ledger.read_text()) if ledger.exists() else [0, 0]  # input, output tokens, all runs so far
 
     def one(r):
+        if not can_start(spent, args.budget):
+            return None
         rules = full[r["location_id"]] if full else (RULES_DIR / f"{r['location_id']}.txt").read_text()
         conversation = history_text(r["history"]) + "\n" + earlier_text(r)
-        answer = json.loads(text_of(client.messages.create(
+        response = client.messages.create(
             model=args.model, max_tokens=8000, system=LABEL,
             output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
-            messages=[{"role": "user", "content": f"<rules>\n{rules}\n</rules>\n\n<conversation>\n{conversation}\n</conversation>"}])))
+            messages=[{"role": "user", "content": f"<rules>\n{rules}\n</rules>\n\n<conversation>\n{conversation}\n</conversation>"}])
+        spent[0] += response.usage.input_tokens
+        spent[1] += response.usage.output_tokens
+        answer = json.loads(text_of(response))
         return {"log_id": r["log_id"], "location_id": r["location_id"], "rules": "full" if full else "block",
                 "yes": [t for t in TOOLS if answer[t]], "tools_prod": r["tools_prod"]}
 
     with open(out, "a") as f, ThreadPoolExecutor(args.workers) as pool:
         for n, row in enumerate(pool.map(one, rows), 1):
+            ledger.write_text(json.dumps(spent))
+            if row is None:
+                print(f"budget ${args.budget:.2f} reached after {n - 1} rows; rerun with the same --out to continue")
+                break
             f.write(json.dumps(row) + "\n")
             f.flush()
             if n % 100 == 0:
-                print(f"{n}/{len(rows)}", flush=True)
+                print(f"{n}/{len(rows)} about ${cost(spent):.3f} so far, all runs", flush=True)
+    ledger.write_text(json.dumps(spent))
+    print(f"tokens in {spent[0]:,} out {spent[1]:,}: about ${cost(spent):.3f} at list price, all runs on {ledger}")
 
 
 def agree(args):
@@ -111,6 +134,8 @@ def main():
     lab.add_argument("--full-prompts", help="label from the full prompts instead of the rules blocks")
     lab.add_argument("--limit", type=int)
     lab.add_argument("--workers", type=int, default=8)
+    lab.add_argument("--budget", type=float, default=1.0, help="$ at list price, all runs sharing --spend-file")
+    lab.add_argument("--spend-file", default=str(HERE / "data" / "labels" / "spend.json"))
     a = sub.add_parser("agree")
     a.add_argument("labels")
     for p in (c, lab):
@@ -125,4 +150,5 @@ def main():
 if __name__ == "__main__":
     assert missing_tools("\n".join(f"{t}: allowed" for t in TOOLS)) == []
     assert missing_tools("escalate_to_manager: never") == TOOLS[1:]
+    assert can_start([0, 0], 1.0) and not can_start([9_900_000, 0], 1.0)  # $0.99 spent: within the margin, stop
     main()
