@@ -108,6 +108,29 @@ Same run as step 5's D2 (2 epochs, bf16, same thresholds rule, old tie-break), w
 - **Escalation barely depends on the plan.** It is about the same either way.
 - Cost hardly moves, because a missed "lost" is priced at 2 minutes. The loss shows up in recall, not in cost.
 
+### Synthetic data for rare tools (PLAN.md step 12): fails the pre-set rules
+The same no-plan D2 run, plus 902 made-up conversations for the 5 rare tools (training only; other tools masked on those rows). Whole D2 test set (D2 plus the last week, 3,469 turns), recall without → with synthetic:
+
+| Tool | Positives | Recall | Precision |
+|---|---|---|---|
+| update_appointment | 9 | 11% → 56% | 25% → 42% |
+| delete_appointment | 4 | 25% → 75% | 50% → 60% |
+| dnd_opt_out | 33 | 76% → 67% | 61% → 73% |
+| get_available_slots | 67 | 51% → 27% | 50% → 62% |
+| get_booked_slots | 49 | 41% → 2% | 41% → 50% |
+| escalate_to_manager | 541 | 85% → 92% | 31% → 27% |
+| record_customer_detail | 383 | 7% → 8% | 93% → 82% |
+| get_specific_date_slots | 290 | 1% → 4% | 100% → 85% |
+| mark_opportunity_lost | 166 | 33% → 51% | 100% → 99% |
+| snooze_contact (not a target) | 143 | 44% → 10% | 82% → 93% |
+
+Staff-minutes per 1,000 turns: 1,422 → 1,479.
+
+- **Rare-tool recall rises: no.** It rises for update and delete (13 positives between them), and falls for the other three.
+- **The four frequent tools don't get worse: mixed.** Recall holds or rises; precision falls on escalation, customer details and date slots.
+- **Cost doesn't rise: no.** It rises by 57 staff-minutes per 1,000 turns.
+- **Much of the movement is threshold and epoch choice, not reading.** The synthetic run kept epoch 1 (validation loss 0.3461 vs 0.3467); the other kept epoch 2. Booked slots switched from the best-F1 fallback (0.45) to the 95%-precision rule (0.87). Snooze, which got no synthetic data, lost 34 points of recall. One run per arm, so this is not separable from noise.
+
 ## What didn't: a 4B model as a general tool picker
 Qwen3.5-4B, LoRA fine-tuned to answer `tool: yes|no` for all 13 tools.
 
