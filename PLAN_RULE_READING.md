@@ -1,5 +1,7 @@
 # Plan: teach the 0.6B classifier to read dealership rules
 
+**Dec 16: Not pursued.** Step 18: Haiku with D2's full rules reaches only 28–33% escalation recall against production, so the labeller ceiling (criterion 5) is too low for a rule-reading 0.6B to be worth training.
+
 **Status:** planned, not started. Nothing here has been run.
 
 **Why.** The 4B ignored "never" rules, and the dealership's instructions broke its calibration ([RESULTS.md](RESULTS.md)). The 0.6B classifier never saw any rules: it copies production. This experiment asks a narrower question: **can a 0.6B classifier read a short rules block and change its answer when the rules change?**

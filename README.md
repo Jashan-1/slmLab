@@ -28,6 +28,7 @@ A large hosted model makes that choice today. This is a learning experiment, bui
 | **LFM3-1.7B classifier**, same setup as the 0.6B | Same mark-lost and snooze scores; finds more bookings (34% vs 8% recall, test split). Training took 12 h vs 7 h. |
 | **Qwen3.5-4B, fine-tuned** to pick all 13 tools | Ranks well, but adding the dealership's instructions broke its calibration: it escalated 99% of turns. It also ignores "never" rules. |
 | **Synthetic data for 5 rare tools** (902 made-up conversations) | Failed the pre-set rules on D2; Phase 3 closed. |
+| **Haiku 5.5 labelling with D2's instructions**: full, trimmed to the relevant paragraphs, or none (550 turns) | Trimming didn't hurt. With the rules, escalation recall is only 28–33% against production. That ceiling is too low, so the rule-reading 0.6B is not pursued. |
 | **119-scenario test suite** | The 4B tied the big models on paper while escalating in 116 of 119 scenarios. The suite never penalized extra escalations. |
 
 All numbers measure agreement with production's choices, not ground truth.
@@ -124,5 +125,5 @@ The real data was real customer conversations. Neither the data nor anything tra
 | [gen_synthetic.py](gen_synthetic.py) | PLAN.md Phase 3: made-up conversations for the 5 rare tools (Bedrock Haiku), training only |
 | [rules.py](rules.py) | PLAN_RULE_READING.md steps 2–3: prompts → rules blocks, hosted-model labels, agreement with production |
 | [PLAN.md](PLAN.md) | evaluation across rotated held-out dealers (done), cost-weighted mistakes, synthetic data for rare tools (closed) |
-| [PLAN_RULE_READING.md](PLAN_RULE_READING.md) | later: a 0.6B classifier that reads dealership rules (not started) |
+| [PLAN_RULE_READING.md](PLAN_RULE_READING.md) | a 0.6B classifier that reads dealership rules: not pursued (PLAN.md step 18) |
 | [results/](results/) | frozen thresholds and both classifiers' metrics (numbers only) |

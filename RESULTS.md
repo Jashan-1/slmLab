@@ -170,6 +170,12 @@ Haiku 5.5 labelled the same 550 D2 test turns (Aug 1 – Oct 27) three times. Th
 - **Mark-lost is over-called in every arm** (38–41% precision); D2's prompt says nothing about it.
 - **Tools production never used on these turns** draw many false yes in every arm: record_customer_detail (172–189 per arm), search_history and delete_appointment. note_for_staff is masked, since all these turns predate it.
 - Small counts: one run per arm, 550 turns, only 9–12 positives for snooze and available slots.
+- **Caveat: the labeller was offered tools production didn't have yet.** The local DB copy keeps no per-dealership tool settings, so "disabled" can't be confirmed directly. But in production's webhook log, the first call to each tool, at any dealership, came after almost all of these turns:
+  - record_customer_detail: Sep 21 (D2: Sep 23);
+  - note_for_staff: Nov 9;
+  - search_history: Nov 16.
+
+  548 of the 550 turns predate Sep 21; 530 are from August. update_appointment and delete_appointment were never called at D2 in this window. The other way round, production had tools the labeller wasn't offered (image_analysis, adf_llm_fallback). So the false yes on those tools, and record_customer_detail's in particular, say little about rule-reading.
 
 ## What didn't: a 4B model as a general tool picker
 Qwen3.5-4B, LoRA fine-tuned to answer `tool: yes|no` for all 13 tools.
