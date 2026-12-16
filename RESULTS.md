@@ -93,6 +93,21 @@ The same 0.6B classifier was retrained five times. Each run held out a different
   - note_for_staff: 3 / 86 (unusable);
   - date slots, customer details and booked slots stay below 20% recall.
 
+### Without production's plan (D2 held out)
+Same run as step 5's D2 (2 epochs, bf16, same thresholds rule, old tie-break), with `[Plan]` removed from the input (`--context earlier`). D2's own turns:
+
+| | With plan | Without plan |
+|---|---|---|
+| mark-lost P / R | 98 / 88 | **100 / 34** |
+| mark-lost threshold (validation recall) | 0.91 (98%) | 0.99 (18%) |
+| escalation P / R | 33 / 83 | 30 / 85 |
+| staff-min / 1k turns (escalation + mark-lost) | 1,412 | 1,466 |
+
+- **Mark-lost recall rests on the plan.** Without it, validation precision only reaches 100% near 0.99. A wrong "lost" costs 60 minutes and a miss 2, so the cost rule chooses 0.99, and recall collapses.
+- *Post hoc, not a reported result:* without the plan, D2 recall would be 71% at 0.80 (7 false yes) and 80% at 0.50 (35 false yes). With the plan: 90% (2 false yes) and 92% (4 false yes).
+- **Escalation barely depends on the plan.** It is about the same either way.
+- Cost hardly moves, because a missed "lost" is priced at 2 minutes. The loss shows up in recall, not in cost.
+
 ## What didn't: a 4B model as a general tool picker
 Qwen3.5-4B, LoRA fine-tuned to answer `tool: yes|no` for all 13 tools.
 
