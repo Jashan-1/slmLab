@@ -24,8 +24,10 @@ A large hosted model makes that choice today. This is a learning experiment, bui
 | | Result on a dealership never seen in training |
 |---|---|
 | **Qwen3-0.6B classifier**, one narrow job (mark lead lost) | **98% precision, 93% recall**. Works. |
+| **Same 0.6B, 5 dealerships held out in turn** (thresholds frozen on other dealerships) | Mark-lost: median **96% precision, 91% recall**, worst 94% precision. Passes the pre-registered bar. Recall depends on production's plan in the input: 34% without it. |
 | **LFM3-1.7B classifier**, same setup as the 0.6B | Same mark-lost and snooze scores; finds more bookings (34% vs 8% recall, test split). Training took 12 h vs 7 h. |
 | **Qwen3.5-4B, fine-tuned** to pick all 13 tools | Ranks well, but adding the dealership's instructions broke its calibration: it escalated 99% of turns. It also ignores "never" rules. |
+| **Synthetic data for 5 rare tools** (902 made-up conversations) | Failed the pre-set rules on D2; Phase 3 closed. |
 | **119-scenario test suite** | The 4B tied the big models on paper while escalating in 116 of 119 scenarios. The suite never penalized extra escalations. |
 
 All numbers measure agreement with production's choices, not ground truth.
@@ -121,6 +123,6 @@ The real data was real customer conversations. Neither the data nor anything tra
 | [evaluate.py](evaluate.py) | PLAN.md Phase 1: rotated held-out splits and the report (benchmark, median, worst dealership, cost); `ap`: threshold-free average precision for saved checkpoints |
 | [gen_synthetic.py](gen_synthetic.py) | PLAN.md Phase 3: made-up conversations for the 5 rare tools (Bedrock Haiku), training only |
 | [rules.py](rules.py) | PLAN_RULE_READING.md steps 2–3: prompts → rules blocks, hosted-model labels, agreement with production |
-| [PLAN.md](PLAN.md) | next: evaluation across rotated held-out dealers, cost-weighted mistakes, synthetic data for rare tools |
+| [PLAN.md](PLAN.md) | evaluation across rotated held-out dealers (done), cost-weighted mistakes, synthetic data for rare tools (closed) |
 | [PLAN_RULE_READING.md](PLAN_RULE_READING.md) | later: a 0.6B classifier that reads dealership rules (not started) |
 | [results/](results/) | frozen thresholds and both classifiers' metrics (numbers only) |
