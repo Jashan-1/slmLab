@@ -158,6 +158,7 @@ With D7 + D8 as validation, these tools have ≥30 positives: escalation (152), 
 16. **Production's eval suite** (private repo): add "don't escalate" scenarios and an unneeded-escalation count next to pass rate.
 17. ~~**Later:** [PLAN_RULE_READING.md](PLAN_RULE_READING.md), a 0.6B that reads dealership rules.~~ **Not pursued (Dec 16):** step 18's labeller ceiling is too low.
 18. **Trimmed vs full instructions (added Dec 16; promised in a LinkedIn reply):** Haiku labels the same first 1,000 D2 test turns three times: with D2's full prompt, with the prompt cut to only its paragraphs on escalating, marking lost and booking/moving/cancelling appointments (word for word), and with no prompt. Report per-tool precision/recall against production, escalation first, plus each arm's escalation yes-rate. Prompt from the local DB copy (`bdc_live_copy`), D2 only, nearest the data window; gitignored. Budget: $1 at list price for all three arms, hard stop (`rules.py label --budget`).
+    - **Done Dec 16:** 550 turns per arm, not 1,000: real token use was higher than estimated, and all three arms had to fit the cap. $0.78 spent. Trimming didn't hurt; escalation recall was 28–33% with D2's rules. Results in [RESULTS.md](RESULTS.md).
 
 ## Order
 1. **Free:** steps 1–4 and 15.
