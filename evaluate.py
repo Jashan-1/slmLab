@@ -4,6 +4,8 @@
     python evaluate.py plan data/turns.jsonl > data/plan_preds.jsonl    # production's own router plan, a free predictor
     python evaluate.py report data/turns.jsonl D1=runs/D1/test_preds.jsonl D2=runs/D2/test_preds.jsonl ...
     python evaluate.py report data/turns.jsonl data/plan_preds.jsonl    # an untrained predictor: one file for every split
+    SPLITS=data/splits/D2.json python evaluate.py ap data/turns.jsonl runs/D2_earlier/epoch_1 ... --out runs/ap_post_hoc.json
+        # post hoc: threshold-free average precision per tool for saved checkpoints (needs torch, peft, sklearn)
 
 Train a model on a rotated split with SPLITS=data/splits/D3.json. Predictions are one JSON row per test turn,
 {"log_id": ..., "yes": [tools]}, decided at thresholds frozen on that split's own validation.
@@ -15,6 +17,7 @@ import argparse
 import collections
 import json
 import statistics
+from pathlib import Path
 
 from common import CHANGED, COSTS, HERE, MASKED_BEFORE, SPLITS, TOOLS, labelled, turns
 
@@ -123,15 +126,43 @@ def report(args):
               f"        {pct(m['precision'])} / {pct(m['recall'])}       {'not set' if c is None else f'{c:15.1f}'}")
 
 
+def ap(args):
+    """Average precision per tool on the split's test turns, one entry per checkpoint ("run/epoch_N")."""
+    import torch
+    from peft import PeftModel
+    from sklearn.metrics import average_precision_score
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+    import train_classifier as tc
+    rows = tc.load(args.turns, args.context)["test"]
+    tok = AutoTokenizer.from_pretrained(tc.BASE)
+    tok.truncation_side = "left"
+    out = {}
+    for ckpt in map(Path, args.checkpoints):
+        base = AutoModelForSequenceClassification.from_pretrained(tc.BASE, num_labels=len(TOOLS), problem_type="multi_label_classification",
+                                                                  dtype=torch.bfloat16)  # as trained (--bf16)
+        base.config.pad_token_id = tok.pad_token_id
+        probs, _ = tc.predict(PeftModel.from_pretrained(base, ckpt).to(tc.DEVICE), tok, rows, torch.nn.BCEWithLogitsLoss(reduction="none"))
+        scores = {}
+        for k, t in enumerate(TOOLS):
+            pairs = [(p[k], r["labels"][k]) for p, r in zip(probs, rows) if r["labels"][k] >= 0]  # masked labels count nowhere
+            scores[t] = average_precision_score([y for _, y in pairs], [p for p, _ in pairs]) if any(y for _, y in pairs) else None
+        out[f"{ckpt.parent.name}/{ckpt.name}"] = scores
+        print(ckpt, {t: round(v, 3) for t, v in scores.items() if v is not None}, flush=True)
+    Path(args.out).write_text(json.dumps(out, indent=1))
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("splits", "plan", "report"):
+    for name in ("splits", "plan", "report", "ap"):
         p = sub.add_parser(name)
         p.add_argument("turns")
     sub.choices["report"].add_argument("preds", nargs="+", help="D1=path ... (one per split), or one path for all")
+    sub.choices["ap"].add_argument("checkpoints", nargs="+", help="adapter dirs, e.g. runs/D2_earlier/epoch_1")
+    sub.choices["ap"].add_argument("--context", default="earlier", help="must match how the checkpoints were trained")
+    sub.choices["ap"].add_argument("--out", required=True)
     args = parser.parse_args()
-    {"splits": splits, "plan": plan, "report": report}[args.cmd](args)
+    {"splits": splits, "plan": plan, "report": report, "ap": ap}[args.cmd](args)
 
 
 if __name__ == "__main__":

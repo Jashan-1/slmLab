@@ -132,6 +132,8 @@ With D7 + D8 as validation, these tools have ≥30 positives: escalation (152), 
 7. **The fine-tuned 4B stays closed.** Retraining it isn't worth the compute.
 
 ## Phase 3: synthetic data for rare tools
+**Dec 16: Closed.** Synthetic top-up failed the pre-set rules on D2 (one run per arm). Post hoc, same-epoch AP: update_appointment and dnd_opt_out improved in both epochs, get_available_slots got worse in both, get_booked_slots mixed, frequent tools unchanged. update has only 9 test positives, so the gain is weak evidence. Possible follow-up, not run: synthetic data for update and dnd only, pre-registered and tested on a different held-out dealership. Picking tools from the D2 result and re-testing on D2 would be circular. (Reproduce the AP numbers with `evaluate.py ap`; RESULTS.md has them.)
+
 8. **Top up rare tools only**, to about 300 training examples each:
    - get_available_slots, dnd_opt_out, get_booked_slots, update_appointment, delete_appointment.
    - note_for_staff is excluded: it's a new tool, not a rare one (see "Production changed during the data window").
