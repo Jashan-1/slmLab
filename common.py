@@ -37,9 +37,10 @@ if (HERE / "data" / "tool_notes.json").exists():
 SPLITS = json.loads(Path(os.environ.get("SPLITS") or next(
     p for p in (HERE / "splits.json", HERE / "splits.example.json") if p.exists())).read_text())
 # Production changed during the data window (PLAN.md): these tools are reported before/after the date separately,
-# and note_for_staff didn't exist before its date, so its labels there are masked (no loss, no metric).
-CHANGED = {"note_for_staff": "2026-11-09", "snooze_contact": "2026-11-16", "get_specific_date_slots": "2026-11-23"}
-MASKED_BEFORE = {"note_for_staff"}
+# and note_for_staff and record_customer_detail didn't exist before their dates, so their labels there are masked
+# (no loss, no metric). record_customer_detail masked from Dec 16, for runs after step 18; earlier results used its wrong negatives.
+CHANGED = {"record_customer_detail": "2026-09-21", "note_for_staff": "2026-11-09", "snooze_contact": "2026-11-16", "get_specific_date_slots": "2026-11-23"}
+MASKED_BEFORE = {"note_for_staff", "record_customer_detail"}
 # PLAN.md step 3: cost of one mistake in staff-minutes, written-down guesses fixed before any run (2026-12-13)
 COSTS = {("escalate_to_manager", "fp"): 3,     # unneeded escalation
          ("escalate_to_manager", "fn"): 20,    # missed escalation

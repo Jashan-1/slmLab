@@ -92,6 +92,7 @@ The same 0.6B classifier was retrained five times. Each run held out a different
   - opt-out: 85 / 89;
   - note_for_staff: 3 / 86 (unusable);
   - date slots, customer details and booked slots stay below 20% recall.
+- **Caveat (added Dec 16): record_customer_detail was trained on wrong negatives, here and in step 12.** Production first called it on Sep 21 (step 18's caveat). Every earlier turn was labelled "no", though the tool didn't exist yet: 5,184 of the 14,587 training turns in the D2 split. That likely explains its low recall. Future runs mask those labels, as note_for_staff's are masked before Nov 9 (`common.py`). Other tools are unaffected; the reported numbers stay as they are.
 
 ### Without production's plan (D2 held out)
 Same run as step 5's D2 (2 epochs, bf16, same thresholds rule, old tie-break), with `[Plan]` removed from the input (`--context earlier`). D2's own turns:
