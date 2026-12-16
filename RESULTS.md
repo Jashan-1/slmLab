@@ -130,6 +130,26 @@ Staff-minutes per 1,000 turns: 1,422 → 1,479.
 - **The four frequent tools don't get worse: mixed.** Recall holds or rises; precision falls on escalation, customer details and date slots.
 - **Cost doesn't rise: no.** It rises by 57 staff-minutes per 1,000 turns.
 - **Much of the movement is threshold and epoch choice, not reading.** The synthetic run kept epoch 1 (validation loss 0.3461 vs 0.3467); the other kept epoch 2. Booked slots switched from the best-F1 fallback (0.45) to the 95%-precision rule (0.87). Snooze, which got no synthetic data, lost 34 points of recall. One run per arm, so this is not separable from noise.
+- **Post hoc, same-epoch check (not the pre-registered verdict, which stays failed):** all four checkpoints scored on the same test set, average precision per tool (no thresholds), without → with synthetic:
+
+  | Tool | Epoch 1 | Epoch 2 |
+  |---|---|---|
+  | update_appointment (9 positives) | 0.19 → 0.51 | 0.18 → 0.55 |
+  | dnd_opt_out | 0.57 → 0.65 | 0.62 → 0.68 |
+  | get_available_slots | 0.38 → 0.35 | 0.51 → 0.43 |
+  | get_booked_slots | 0.35 → 0.28 | 0.36 → 0.37 |
+  | delete_appointment (4 positives) | 0.60 → 0.55 | 0.48 → 0.43 |
+  | escalate_to_manager | 0.49 → 0.48 | 0.50 → 0.51 |
+  | record_customer_detail | 0.58 → 0.56 | 0.59 → 0.55 |
+  | get_specific_date_slots | 0.73 → 0.71 | 0.75 → 0.74 |
+  | mark_opportunity_lost | 0.83 → 0.80 | 0.84 → 0.82 |
+  | snooze_contact | 0.70 → 0.70 | 0.74 → 0.73 |
+
+  With one run per arm, differences under about 0.05 AP on the frequent tools are within noise: snooze moved 0.04 between the two runs' chosen checkpoints, with no synthetic data. On that reading:
+  - The frequent tools are unchanged.
+  - update_appointment and dnd_opt_out gain in both epochs.
+  - get_available_slots loses in both epochs.
+  - get_booked_slots loses at epoch 1 only.
 
 ## What didn't: a 4B model as a general tool picker
 Qwen3.5-4B, LoRA fine-tuned to answer `tool: yes|no` for all 13 tools.
